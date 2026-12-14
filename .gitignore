@@ -1,0 +1,20 @@
+# Secrets: the Android signing key and its passwords. Never commit these.
+android/keys/
+android/keystore.properties
+*.jks
+*.keystore
+
+# Local machine paths
+android/local.properties
+
+# Build output
+android/.gradle/
+android/.kotlin/
+android/app/build/
+*.apk
+Siphon.exe
+test-error.txt
+selftest.json
+
+# Bundled tools (too big for git; ship them in a GitHub Release)
+bin/

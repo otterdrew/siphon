@@ -1,0 +1,242 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Siphon" Width="1088" Height="928" WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize" MinWidth="848" MinHeight="668" WindowStartupLocation="CenterScreen" AllowDrop="True"
+ Background="Transparent" Foreground="#E9ECF5" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="14" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType" RenderOptions.ClearTypeHint="Enabled" UseLayoutRounding="True">
+ <Window.Resources>
+  <Color x:Key="GreenC">#2DE2C0</Color>
+  <Color x:Key="PurpleC">#7C6CFF</Color>
+  <SolidColorBrush x:Key="Text2" Color="#9CA3B8"/>
+  <SolidColorBrush x:Key="Text3" Color="#676E86"/>
+  <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#2DE2C0"/><GradientStop Color="#3A7BFF" Offset="0.5"/><GradientStop Color="#A39BFF" Offset="1"/></LinearGradientBrush>
+
+  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#E9ECF5"/></Style>
+  <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#D2D6E4"/><Setter Property="Margin" Value="0,0,0,9"/></Style>
+  <Style x:Key="Hint" TargetType="TextBlock"><Setter Property="FontSize" Value="12.5"/><Setter Property="Foreground" Value="#767D94"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+  <Style x:Key="Icon" TargetType="Path"><Setter Property="Stroke" Value="#9CA3B8"/><Setter Property="StrokeThickness" Value="1.3"/><Setter Property="StrokeLineJoin" Value="Round"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/><Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="Stretch" Value="None"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="SnapsToDevicePixels" Value="False"/></Style>
+
+  <!-- Pill button -->
+  <Style TargetType="Button"><Setter Property="Foreground" Value="#D2D6E4"/><Setter Property="Background" Value="#151824"/><Setter Property="BorderBrush" Value="#292E44"/><Setter Property="Padding" Value="16,9"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="20" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#3D4562"/><Setter TargetName="Face" Property="Background" Value="#1C2030"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value="0.75"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value="0.35"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#7C6CFF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="BorderBrush" Value="#A39BFF"/>
+   <Setter Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#8C86FF"/><GradientStop Color="#5B4BF0" Offset="1"/></LinearGradientBrush></Setter.Value></Setter></Style>
+  <Style x:Key="NavButton" TargetType="Button"><Setter Property="Foreground" Value="#AEB4C8"/><Setter Property="FontSize" Value="14"/><Setter Property="Padding" Value="16,11"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#E9ECF5"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+  <Style x:Key="ChipButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Padding" Value="12,7"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Foreground" Value="#C0C5D6"/><Setter Property="Margin" Value="0,0,8,0"/></Style>
+  <Style x:Key="WindowControl" TargetType="Button"><Setter Property="Foreground" Value="#868DA3"/><Setter Property="Width" Value="46"/><Setter Property="Height" Value="40"/><Setter Property="FontSize" Value="14"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Face" Background="Transparent"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#1C2030"/><Setter Property="Foreground" Value="#E9ECF5"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+  <Style x:Key="CloseControl" TargetType="Button" BasedOn="{StaticResource WindowControl}"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Face" Background="Transparent"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#C42B4B"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+
+  <!-- Text fields -->
+  <Style TargetType="TextBox"><Setter Property="Foreground" Value="#E9ECF5"/><Setter Property="Background" Value="#0E1018"/><Setter Property="BorderBrush" Value="#252A3D"/><Setter Property="CaretBrush" Value="#A39BFF"/><Setter Property="SelectionBrush" Value="#5B4BF0"/><Setter Property="Padding" Value="13,10"/><Setter Property="FontSize" Value="13"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="Face" CornerRadius="12" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"><ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#6E66F0"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="LinkBox" TargetType="TextBox"><Setter Property="Foreground" Value="#F2F4FA"/><Setter Property="CaretBrush" Value="#A39BFF"/><Setter Property="SelectionBrush" Value="#5B4BF0"/><Setter Property="FontSize" Value="17"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><ScrollViewer x:Name="PART_ContentHost" Background="Transparent"/><ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+
+  <!-- ComboBoxes: chip and field variants -->
+  <Style TargetType="ComboBoxItem"><Setter Property="Foreground" Value="#D2D6E4"/><Setter Property="Padding" Value="12,9"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="Face" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Face" Property="Background" Value="#20243A"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="Face" Property="Background" Value="#23264A"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+  <ControlTemplate x:Key="ComboTemplate" TargetType="ComboBox"><Grid>
+    <ToggleButton Focusable="False" Cursor="Hand" IsChecked="{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}" ClickMode="Press"><ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border x:Name="Face" CornerRadius="{Binding Tag,RelativeSource={RelativeSource AncestorType=ComboBox}}" Background="#151824" BorderBrush="#292E44" BorderThickness="1"><Path x:Name="Chevron" Data="M0,0 L4,4 L8,0" Stroke="#868DA3" StrokeThickness="1.4" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,13,0" RenderTransformOrigin="0.5,0.5"><Path.RenderTransform><RotateTransform/></Path.RenderTransform></Path></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#3D4562"/><Setter TargetName="Face" Property="Background" Value="#1C2030"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#6E66F0"/><Setter TargetName="Chevron" Property="RenderTransform"><Setter.Value><RotateTransform Angle="180"/></Setter.Value></Setter></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template></ToggleButton>
+    <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" Margin="{TemplateBinding Padding}" IsHitTestVisible="False" VerticalAlignment="Center"/>
+    <Popup x:Name="PART_Popup" PopupAnimation="Slide" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" VerticalOffset="6" AllowsTransparency="True" Focusable="False">
+     <Border Background="#13151F" BorderBrush="#292E44" BorderThickness="1" CornerRadius="12" Padding="5" Margin="0,0,14,14" MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="380"><Border.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="6" Opacity="0.55" Color="Black"/></Border.Effect><ScrollViewer CanContentScroll="True"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer></Border>
+    </Popup>
+   </Grid><ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
+  <Style TargetType="ComboBox"><Setter Property="Foreground" Value="#E4E4E7"/><Setter Property="MinHeight" Value="44"/><Setter Property="FontSize" Value="13"/><Setter Property="Padding" Value="14,0,36,0"/><Setter Property="Tag" Value="12"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Template" Value="{StaticResource ComboTemplate}"/></Style>
+  <Style x:Key="ChipCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}"><Setter Property="MinHeight" Value="34"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Padding" Value="13,0,32,0"/><Setter Property="Tag" Value="17"/><Setter Property="Margin" Value="0,0,8,0"/><Setter Property="Foreground" Value="#C0C5D6"/></Style>
+
+  <!-- Animated toggle switch -->
+  <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#C0C5D6"/><Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="0,0,26,14"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><StackPanel Orientation="Horizontal" Background="Transparent">
+     <Grid Width="36" Height="20" VerticalAlignment="Center">
+      <Border x:Name="Track" CornerRadius="10" Background="#1D2132" BorderBrush="#2D334A" BorderThickness="1"/>
+      <Border x:Name="TrackOn" CornerRadius="10" Opacity="0" BorderBrush="#A39BFF" BorderThickness="1"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#22C3B0"/><GradientStop Color="#6E66F0" Offset="1"/></LinearGradientBrush></Border.Background></Border>
+      <Ellipse x:Name="Knob" Width="14" Height="14" HorizontalAlignment="Left" Margin="3,0,0,0" Fill="#D2D6E4"><Ellipse.RenderTransform><TranslateTransform X="0"/></Ellipse.RenderTransform><Ellipse.Effect><DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.5"/></Ellipse.Effect></Ellipse>
+     </Grid>
+     <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/>
+    </StackPanel><ControlTemplate.Triggers>
+     <Trigger Property="IsChecked" Value="True">
+      <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="16" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><BackEase Amplitude="0.35" EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="TrackOn" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.2"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+      <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="0" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><BackEase Amplitude="0.35" EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="TrackOn" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+      <Setter TargetName="Knob" Property="Fill" Value="#FFFFFF"/>
+     </Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="#3D4562"/><Setter Property="Foreground" Value="#E9ECF5"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+    </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+
+  <!-- Gradient progress bar with shimmer -->
+  <Style TargetType="ProgressBar"><Setter Property="Height" Value="3"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ProgressBar"><Grid ClipToBounds="True">
+    <Border x:Name="PART_Track" CornerRadius="2" Background="#1D2132"/>
+    <Border x:Name="PART_Indicator" CornerRadius="2" HorizontalAlignment="Left" Background="{StaticResource AccentGradient}"><Border.Effect><DropShadowEffect Color="#7C6CFF" BlurRadius="10" ShadowDepth="0" Opacity="0.8"/></Border.Effect></Border>
+    <Rectangle x:Name="Sweep" Width="180" HorizontalAlignment="Left" Opacity="0" RadiusX="2" RadiusY="2"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#002DE2C0"/><GradientStop Color="#FF7DD3FC" Offset="0.5"/><GradientStop Color="#00A39BFF" Offset="1"/></LinearGradientBrush></Rectangle.Fill><Rectangle.RenderTransform><TranslateTransform X="-180"/></Rectangle.RenderTransform></Rectangle>
+   </Grid><ControlTemplate.Triggers>
+    <Trigger Property="IsIndeterminate" Value="True"><Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed"/><Setter TargetName="Sweep" Property="Opacity" Value="1"/>
+     <Trigger.EnterActions><BeginStoryboard x:Name="SweepRun"><Storyboard RepeatBehavior="Forever"><DoubleAnimation Storyboard.TargetName="Sweep" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-180" To="1400" Duration="0:0:1.6"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></Trigger.EnterActions>
+     <Trigger.ExitActions><StopStoryboard BeginStoryboardName="SweepRun"/></Trigger.ExitActions></Trigger>
+   </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+
+  <Style TargetType="ScrollBar"><Setter Property="Width" Value="6"/><Setter Property="MinWidth" Value="6"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}" ViewportSize="{TemplateBinding ViewportSize}"><Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton><Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="3" Background="#2D334A" Margin="1,2"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></ControlTemplate></Setter.Value></Setter></Style>
+  <Style TargetType="ToolTip"><Setter Property="Background" Value="#151824"/><Setter Property="Foreground" Value="#D2D6E4"/><Setter Property="BorderBrush" Value="#292E44"/><Setter Property="Padding" Value="10,6"/><Setter Property="FontSize" Value="12"/></Style>
+ </Window.Resources>
+
+ <Grid x:Name="Frame" Background="#01000000">
+ <Border x:Name="FrameShadow" Margin="14" CornerRadius="16" Background="#090A10" IsHitTestVisible="False"><Border.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="8" Direction="270" Opacity="0.65" Color="#000000"/></Border.Effect></Border>
+ <Grid x:Name="Shell" Margin="14" ClipToBounds="True">
+  <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#0B0D16" Offset="0"/><GradientStop Color="#08090F" Offset="0.6"/><GradientStop Color="#0A0911" Offset="1"/></LinearGradientBrush></Grid.Background>
+  <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+  <!-- Background: smoke and vignette -->
+  <Canvas Grid.RowSpan="3" IsHitTestVisible="False">
+   <Ellipse x:Name="Smoke1" Width="900" Height="520" Canvas.Left="-160" Canvas.Top="-120" Opacity="0.9"><Ellipse.Fill><RadialGradientBrush><GradientStop Color="#16204A" Offset="0"/><GradientStop Color="#00090A10" Offset="1"/></RadialGradientBrush></Ellipse.Fill><Ellipse.RenderTransform><TranslateTransform/></Ellipse.RenderTransform></Ellipse>
+   <Ellipse x:Name="Smoke2" Width="760" Height="560" Canvas.Left="520" Canvas.Top="300" Opacity="0.8"><Ellipse.Fill><RadialGradientBrush><GradientStop Color="#1C1638" Offset="0"/><GradientStop Color="#00090A10" Offset="1"/></RadialGradientBrush></Ellipse.Fill><Ellipse.RenderTransform><TranslateTransform/></Ellipse.RenderTransform></Ellipse>
+  </Canvas>
+  <Rectangle Grid.RowSpan="3" IsHitTestVisible="False"><Rectangle.Fill><RadialGradientBrush Center="0.5,0.03" GradientOrigin="0.5,0.03" RadiusX="0.46" RadiusY="0.34"><GradientStop Color="#383A7BFF" Offset="0"/><GradientStop Color="#123A7BFF" Offset="0.55"/><GradientStop Color="#003A7BFF" Offset="1"/></RadialGradientBrush></Rectangle.Fill></Rectangle>
+  <Rectangle Grid.RowSpan="3" IsHitTestVisible="False"><Rectangle.Fill><RadialGradientBrush Center="0.5,1.08" GradientOrigin="0.5,1.08" RadiusX="0.7" RadiusY="0.4"><GradientStop Color="#207C6CFF" Offset="0"/><GradientStop Color="#007C6CFF" Offset="1"/></RadialGradientBrush></Rectangle.Fill></Rectangle>
+  <Rectangle Grid.RowSpan="3" IsHitTestVisible="False"><Rectangle.Fill><RadialGradientBrush Center="0.5,0.42" GradientOrigin="0.5,0.42" RadiusX="0.8" RadiusY="0.8"><GradientStop Color="#00000000" Offset="0.45"/><GradientStop Color="#99000000" Offset="1"/></RadialGradientBrush></Rectangle.Fill></Rectangle>
+
+  <!-- Title bar -->
+  <Border x:Name="TitleBar" Grid.Row="0" Background="Transparent"><Grid>
+   <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0"><TextBlock Text="Siphon" Foreground="#868DA3" FontSize="12.5" VerticalAlignment="Center"/></StackPanel>
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button x:Name="Minimize" Content="—" FontSize="11" Style="{StaticResource WindowControl}" ToolTip="Minimize"/><Button x:Name="Maximize" Content="▢" Style="{StaticResource WindowControl}" ToolTip="Maximize / restore"/><Button x:Name="Close" Content="✕" FontSize="12" Style="{StaticResource CloseControl}" ToolTip="Close"/></StackPanel>
+  </Grid></Border>
+
+  <ScrollViewer Grid.Row="1" x:Name="MainScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0" FocusVisualStyle="{x:Null}">
+   <StackPanel MaxWidth="932" Margin="36,4,36,28">
+
+    <!-- Floating nav pill -->
+    <Border x:Name="NavBar" HorizontalAlignment="Center" CornerRadius="40" Padding="10" BorderThickness="1">
+     <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#191C2A"/><GradientStop Color="#11131C" Offset="1"/></LinearGradientBrush></Border.Background>
+     <Border.BorderBrush><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#2D334A"/><GradientStop Color="#13151F" Offset="1"/></LinearGradientBrush></Border.BorderBrush>
+     <Border.Effect><DropShadowEffect BlurRadius="40" ShadowDepth="14" Direction="270" Opacity="0.6" Color="Black"/></Border.Effect>
+     <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+     <StackPanel Orientation="Horizontal">
+      <Grid x:Name="NavTrack">
+       <Border x:Name="NavHighlight" HorizontalAlignment="Left" CornerRadius="22" BorderThickness="1" IsHitTestVisible="False" Width="0">
+        <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#212538"/><GradientStop Color="#171A27" Offset="1"/></LinearGradientBrush></Border.Background>
+        <Border.BorderBrush><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#343B55"/><GradientStop Color="#1D2132" Offset="1"/></LinearGradientBrush></Border.BorderBrush>
+       </Border>
+       <StackPanel Orientation="Horizontal">
+        <Button x:Name="NavDownload" Style="{StaticResource NavButton}" Margin="0,0,4,0"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="M2.5,7.2 L8,2.6 L13.5,7.2 L13.5,13.5 L2.5,13.5 Z M6.5,10.8 L9.5,10.8"/><TextBlock Text="Download" Margin="9,0,0,0" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}"/></StackPanel></Button>
+        <Button x:Name="NavLibrary" Style="{StaticResource NavButton}" Margin="0,0,4,0"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="M2,4 L6.5,4 L8,5.8 L14,5.8 L14,13 L2,13 Z M2,8 L14,8"/><TextBlock Text="Library" Margin="9,0,0,0" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}"/></StackPanel></Button>
+        <Button x:Name="NavActivity" Style="{StaticResource NavButton}" Margin="0,0,4,0"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="M1.5,8.5 L4.5,8.5 L6.5,3.5 L9.5,12.5 L11.5,8.5 L14.5,8.5"/><TextBlock Text="Activity" Margin="9,0,0,0" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}"/></StackPanel></Button>
+        <Button x:Name="NavSettings" Style="{StaticResource NavButton}"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="M1.5,4.5 L3.5,4.5 M7.5,4.5 L14.5,4.5 M5.5,2.5 A2,2 0 1 1 5.5,6.5 A2,2 0 1 1 5.5,2.5 M1.5,11.5 L8.5,11.5 M12.5,11.5 L14.5,11.5 M10.5,9.5 A2,2 0 1 1 10.5,13.5 A2,2 0 1 1 10.5,9.5"/><TextBlock Text="Settings" Margin="9,0,0,0" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}"/></StackPanel></Button>
+       </StackPanel>
+      </Grid>
+     </StackPanel>
+    </Border>
+
+    <!-- Hero -->
+    <StackPanel x:Name="Hero" Margin="0,46,0,30" HorizontalAlignment="Center">
+     <StackPanel.RenderTransform><TranslateTransform/></StackPanel.RenderTransform>
+     <TextBlock x:Name="HeroTitle" Text="Grab anything." FontSize="42" FontWeight="SemiBold" HorizontalAlignment="Center"><TextBlock.Foreground><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#FFFFFF"/><GradientStop Color="#9AA6CC" Offset="1"/></LinearGradientBrush></TextBlock.Foreground></TextBlock>
+     <TextBlock Text="Paste a link from YouTube, TikTok, X, Instagram, SoundCloud, Discord and 1,800+ other sites. It starts by itself." Foreground="#7D849B" FontSize="14.5" Margin="0,12,0,0" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="560"/>
+    </StackPanel>
+
+    <!-- Prompt card with green / purple halo -->
+    <Grid x:Name="InputCard" Margin="0,0,0,0">
+     <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
+     <Ellipse x:Name="GlowGreen" Width="420" Height="240" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-120,-60,0,-60" IsHitTestVisible="False" Opacity="0.8"><Ellipse.Fill><RadialGradientBrush><GradientStop Color="#A02DE2C0" Offset="0"/><GradientStop Color="#3A2DE2C0" Offset="0.45"/><GradientStop Color="#002DE2C0" Offset="1"/></RadialGradientBrush></Ellipse.Fill><Ellipse.RenderTransform><TranslateTransform/></Ellipse.RenderTransform></Ellipse>
+     <Ellipse x:Name="GlowPurple" Width="440" Height="250" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,-60,-130,-60" IsHitTestVisible="False" Opacity="0.85"><Ellipse.Fill><RadialGradientBrush><GradientStop Color="#B07C6CFF" Offset="0"/><GradientStop Color="#427C6CFF" Offset="0.45"/><GradientStop Color="#007C6CFF" Offset="1"/></RadialGradientBrush></Ellipse.Fill><Ellipse.RenderTransform><TranslateTransform/></Ellipse.RenderTransform></Ellipse>
+     <Border x:Name="PromptCard" CornerRadius="20" Background="#F20D0F17" BorderThickness="1" Padding="18,14,14,14">
+      <Border.BorderBrush><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#802DE2C0"/><GradientStop Color="#292E44" Offset="0.3"/><GradientStop Color="#292E44" Offset="0.7"/><GradientStop Color="#907C6CFF" Offset="1"/></LinearGradientBrush></Border.BorderBrush>
+      <Border.Effect><DropShadowEffect x:Name="PromptShadow" BlurRadius="40" ShadowDepth="0" Opacity="0.55" Color="Black"/></Border.Effect>
+      <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <DockPanel LastChildFill="False">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Ellipse x:Name="ReadyDot" Width="6" Height="6" Fill="#2DE2C0" Margin="1,0,8,0"><Ellipse.Effect><DropShadowEffect Color="#2DE2C0" BlurRadius="8" ShadowDepth="0" Opacity="1"/></Ellipse.Effect></Ellipse><TextBlock x:Name="ReadyText" Text="READY" Foreground="#767D94" FontSize="10.5" FontWeight="SemiBold"/><TextBlock Text="  /  ANY LINK" Foreground="#4A5068" FontSize="10.5" FontWeight="SemiBold"/></StackPanel>
+        <Border x:Name="DetectedChip" DockPanel.Dock="Right" CornerRadius="10" Background="#171A27" BorderBrush="#292E44" BorderThickness="1" Padding="9,3" Visibility="Collapsed"><TextBlock x:Name="DetectedText" FontSize="11.5" Foreground="#C0C5D6"/></Border>
+       </DockPanel>
+       <Grid Grid.Row="1" Margin="0,10,0,12">
+        <TextBox x:Name="Links" Style="{StaticResource LinkBox}" MinHeight="58" MaxHeight="150" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+        <TextBlock x:Name="Placeholder" Text="What should we grab today?" Foreground="#575E76" FontSize="17" Margin="2,1,0,0" IsHitTestVisible="False"><TextBlock.RenderTransform><TranslateTransform/></TextBlock.RenderTransform></TextBlock>
+       </Grid>
+       <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <WrapPanel VerticalAlignment="Center">
+         <Button x:Name="PasteChip" Style="{StaticResource ChipButton}" ToolTip="Paste from clipboard"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Width="14" Height="14" StrokeThickness="1.2" Data="M4,2.5 L10,2.5 L10,4.5 L4,4.5 Z M3,3.5 L2,3.5 L2,13 L12,13 L12,3.5 L11,3.5"/><TextBlock Text="Paste" Margin="7,0,0,0" Foreground="#C0C5D6"/></StackPanel></Button>
+         <ComboBox x:Name="Format" Style="{StaticResource ChipCombo}" MinWidth="128" ToolTip="Output format"/>
+         <ComboBox x:Name="Quality" Style="{StaticResource ChipCombo}" MinWidth="150" ToolTip="Maximum resolution"/>
+         <Button x:Name="FolderChip" Style="{StaticResource ChipButton}" ToolTip="Change the download folder"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Width="14" Height="14" StrokeThickness="1.2" Data="M1.5,3.5 L5.5,3.5 L7,5 L12.5,5 L12.5,11.5 L1.5,11.5 Z"/><TextBlock x:Name="FolderChipText" Text="Siphon Downloads" Margin="7,0,0,0" Foreground="#C0C5D6" MaxWidth="170" TextTrimming="CharacterEllipsis"/></StackPanel></Button>
+        </WrapPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+         <Border CornerRadius="6" Background="#151824" BorderBrush="#252A3D" BorderThickness="1" Padding="6,2" Margin="0,0,10,0" VerticalAlignment="Center"><TextBlock Text="Ctrl+Enter" FontSize="10.5" Foreground="#676E86"/></Border>
+         <Grid Width="40" Height="40">
+          <Ellipse x:Name="GoRing" Stroke="#A39BFF" StrokeThickness="1.5" Opacity="0" RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False"><Ellipse.RenderTransform><ScaleTransform/></Ellipse.RenderTransform></Ellipse>
+          <Button x:Name="Go" ToolTip="Download now (Ctrl+Enter)" Cursor="Hand" FocusVisualStyle="{x:Null}">
+           <Button.Template><ControlTemplate TargetType="Button"><Grid><Ellipse x:Name="Face"><Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#9C93FF"/><GradientStop Color="#5544EE" Offset="1"/></LinearGradientBrush></Ellipse.Fill><Ellipse.Effect><DropShadowEffect Color="#7C6CFF" BlurRadius="18" ShadowDepth="0" Opacity="0.75"/></Ellipse.Effect></Ellipse><Ellipse Stroke="#40FFFFFF" StrokeThickness="1"/><Path Data="M7,12 L7,2.5 M3,6.5 L7,2.5 L11,6.5" Stroke="White" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value="0.9"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Button.Template>
+          </Button>
+         </Grid>
+        </StackPanel>
+       </Grid>
+      </Grid>
+     </Border>
+    </Grid>
+    <TextBlock x:Name="DetectionHint" Text="Audio saves as MP3, video as MP4. Drag a link onto the window or press Ctrl+V anywhere." Foreground="#676E86" FontSize="12.5" Margin="0,16,0,0" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
+
+    <!-- Settings panel -->
+    <Border x:Name="SettingsPanel" Visibility="Collapsed" Margin="0,26,0,0" Background="#E610121B" BorderBrush="#212538" BorderThickness="1" CornerRadius="18" Padding="22,20">
+     <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+     <StackPanel>
+      <TextBlock Text="Settings" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,18"/>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+       <StackPanel><TextBlock Text="Download folder" Style="{StaticResource Label}"/>
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox x:Name="Folder"/><Button x:Name="Browse" Grid.Column="2" Content="Browse"/></Grid></StackPanel>
+       <StackPanel Grid.Column="2"><TextBlock Text="Encoding quality" Style="{StaticResource Label}"/><ComboBox x:Name="Profile"/></StackPanel>
+      </Grid>
+      <TextBlock x:Name="ProfileHint" Style="{StaticResource Hint}" Margin="0,10,0,0"/>
+      <TextBlock x:Name="QualityHint" Style="{StaticResource Hint}" Margin="0,4,0,20"/>
+      <TextBlock Text="Signed-in downloads" Style="{StaticResource Label}"/>
+      <ComboBox x:Name="Cookies" MaxWidth="320" HorizontalAlignment="Left" MinWidth="260"/>
+      <TextBlock Style="{StaticResource Hint}" Margin="0,9,0,22" Text="For private, age-restricted or login-only posts (Instagram, X, Facebook, Reddit). Siphon reads the login from the browser you pick; nothing is uploaded. Firefox works best. Close Chrome, Edge or Brave fully before downloading with them."/>
+      <WrapPanel><CheckBox x:Name="AutomaticFormat" Content="Pick MP3 / MP4 automatically"/><CheckBox x:Name="OpenWhenDone" Content="Show file when finished"/><CheckBox x:Name="Subtitles" Content="English subtitles"/><CheckBox x:Name="Thumbnail" Content="Save thumbnail"/><CheckBox x:Name="Motion" Content="Reduce motion"/></WrapPanel>
+      <WrapPanel Margin="0,6,0,0"><Button x:Name="Update" Content="Update download engine" Margin="0,0,10,8"/><Button x:Name="Supported" Content="Supported sites" Margin="0,0,10,8"/><Button x:Name="OpenLogs" Content="Activity log" Margin="0,0,10,8"/></WrapPanel>
+     </StackPanel>
+    </Border>
+
+    <!-- Latest download -->
+    <StackPanel x:Name="QueueCard" Margin="0,34,0,0">
+     <StackPanel.RenderTransform><TranslateTransform/></StackPanel.RenderTransform>
+     <TextBlock Text="Latest download" FontSize="14" FontWeight="SemiBold" Foreground="#D2D6E4" Margin="2,0,0,12"/>
+     <Grid x:Name="EmptyQueue" MinHeight="96">
+      <Rectangle RadiusX="16" RadiusY="16" Stroke="#252A3D" StrokeThickness="1" StrokeDashArray="5 4"/>
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal"><Path Style="{StaticResource Icon}" Stroke="#4A5068" Data="M8,2 L8,10.5 M4.5,7 L8,10.5 L11.5,7 M2.5,13.5 L13.5,13.5"/><TextBlock Text="Your latest download will land here." Foreground="#575E76" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+     </Grid>
+     <Border x:Name="CurrentDownload" Visibility="Collapsed" Background="#E610121B" BorderBrush="#212538" BorderThickness="1" CornerRadius="16" Padding="12" RenderTransformOrigin="0.5,0.5">
+      <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+      <Border.Effect><DropShadowEffect x:Name="CardGlow" BlurRadius="26" ShadowDepth="0" Opacity="0" Color="#2DE2C0"/></Border.Effect>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+       <Border x:Name="Thumb" Width="136" Height="78" CornerRadius="11" Background="#171A27" ClipToBounds="True">
+        <Grid><TextBlock x:Name="ThumbIcon" Text="▶" FontSize="22" Foreground="#4A5068" HorizontalAlignment="Center" VerticalAlignment="Center"/><Border x:Name="ThumbImage" CornerRadius="11" Opacity="0"/></Grid>
+       </Border>
+       <StackPanel Grid.Column="1" Margin="16,2,16,0" VerticalAlignment="Center">
+        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+        <TextBlock Text="{Binding Detail}" Foreground="#868DA3" FontSize="12.5" Margin="0,5,0,0" TextWrapping="Wrap" MaxHeight="36" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}"/>
+        <Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+         <Border x:Name="StatePill" CornerRadius="8" Padding="8,2" Background="#1D2132"><TextBlock x:Name="StateText" Text="{Binding State}" FontSize="11" FontWeight="SemiBold" Foreground="#9CA3B8"/></Border>
+         <ProgressBar x:Name="CardProgress" Grid.Column="1" Minimum="0" Maximum="100" Margin="12,0,0,0" VerticalAlignment="Center"/>
+        </Grid>
+       </StackPanel>
+       <Button x:Name="ShowFile" Grid.Column="2" Content="Show file" Visibility="Collapsed" VerticalAlignment="Center" ToolTip="Open Explorer with this file selected"/>
+      </Grid>
+     </Border>
+    </StackPanel>
+   </StackPanel>
+  </ScrollViewer>
+
+  <!-- Bottom status bar -->
+  <Border x:Name="DownloadBar" Grid.Row="2" BorderBrush="#1A1D2B" BorderThickness="0,1,0,0" Background="#B80A0C13" Padding="36,15"><Grid>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="10"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel VerticalAlignment="Center"><TextBlock x:Name="Status" Text="Paste a link to get started." Foreground="#C0C5D6" FontSize="13" TextTrimming="CharacterEllipsis"/><ProgressBar x:Name="Progress" Minimum="0" Maximum="100" Margin="0,10,0,0"/><TextBlock x:Name="StatusSub" Text="" Foreground="#676E86" FontSize="11.5" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
+   <Button x:Name="Stop" Grid.Column="2" Content="Stop" IsEnabled="False" Visibility="Collapsed" VerticalAlignment="Center"/>
+   <Button x:Name="Retry" Grid.Column="4" Content="Retry" Visibility="Collapsed" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center"/>
+  </Grid></Border>
+
+  <!-- Drop overlay -->
+  <Border x:Name="DropOverlay" Grid.Row="1" Grid.RowSpan="2" Visibility="Collapsed" IsHitTestVisible="False" Margin="18" CornerRadius="22" BorderThickness="1.5" Background="#99090A10">
+   <Border.BorderBrush><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#2DE2C0"/><GradientStop Color="#7C6CFF" Offset="1"/></LinearGradientBrush></Border.BorderBrush>
+   <TextBlock Text="Drop the link to grab it" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+  </Border>
+
+  <Border x:Name="FrameEdge" Grid.RowSpan="3" BorderThickness="1" CornerRadius="16" IsHitTestVisible="False"><Border.BorderBrush><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#3A4160" Offset="0"/><GradientStop Color="#1B1F2E" Offset="0.35"/><GradientStop Color="#141724" Offset="1"/></LinearGradientBrush></Border.BorderBrush></Border>
+
+ </Grid>
+ </Grid>
+</Window>
