@@ -100,6 +100,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.siphon.android.AppUpdate
 import app.siphon.android.BuildConfig
 import app.siphon.android.Downloads
 import app.siphon.android.Engine
@@ -111,6 +112,7 @@ import app.siphon.android.SignInActivity
 import app.siphon.android.Store
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
@@ -181,6 +183,7 @@ fun DownloadScreen() {
     val busy by Downloads.busy.collectAsState()
     val outcome by Downloads.outcome.collectAsState()
     val engine by EngineHost.status.collectAsState()
+    val newRelease by AppUpdate.available.collectAsState()
     var text by remember { mutableStateOf("") }
     var hint by remember { mutableStateOf<String?>(null) }
     var placeholder by remember { mutableIntStateOf(0) }
@@ -217,6 +220,21 @@ fun DownloadScreen() {
                 Text("Siphon", color = C.Text, fontSize = 22.sp, fontWeight = FontWeight.Black)
                 Spacer(Modifier.weight(1f))
                 StatusChip(status.first, status.second)
+            }
+        }
+        newRelease?.let { release ->
+            item {
+                Panel(padding = 16.dp) {
+                    Text("Siphon ${release.version} is out", color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "You have ${BuildConfig.VERSION_NAME}. Download the new version and open it to install. Your settings and sign-ins stay.",
+                        color = C.Sub, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ActionButton("Download", Icons.Rounded.Download, primary = true, modifier = Modifier.weight(1f)) { AppUpdate.open(context, release) }
+                        ActionButton("Later", color = C.Sub) { AppUpdate.later() }
+                    }
+                }
             }
         }
         item {
@@ -479,6 +497,9 @@ fun SettingsScreen() {
     val engine by EngineHost.status.collectAsState()
     var refresh by remember { mutableIntStateOf(0) }
     var updateMsg by remember { mutableStateOf<String?>(null) }
+    val checkingApp by AppUpdate.checking.collectAsState()
+    var appMsg by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
     val audio = Engine.isAudio(settings.format)
 
@@ -543,6 +564,12 @@ fun SettingsScreen() {
         Panel(padding = 16.dp) {
             Text("Siphon " + BuildConfig.VERSION_NAME + " for Android", color = C.Text, fontWeight = FontWeight.Bold)
             Text("Grab anything, from anywhere.", color = C.Sub, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            if (appMsg != null) Text(appMsg!!, color = C.Aqua, fontSize = 12.5.sp, modifier = Modifier.padding(bottom = 6.dp))
+            ActionButton(if (checkingApp) "Checking…" else "Check for a new Siphon", Icons.Rounded.SystemUpdate, enabled = !checkingApp, modifier = Modifier.fillMaxWidth()) {
+                appMsg = null; scope.launch { appMsg = AppUpdate.checkNow(manual = true) }
+            }
+            Toggle("Tell me when a new Siphon is out", "Checks Siphon's GitHub page twice a day at most.", settings.checkUpdates) { v -> Store.update { it.copy(checkUpdates = v) } }
             Text(
                 "Built on yt-dlp (Unlicense), Python (PSF), FFmpeg (LGPL/GPL), QuickJS (MIT) and youtubedl-android (GPL-3.0). " +
                     "Not supported: DRM services (Spotify, Apple Music, Netflix…), Discord message links (use the attachment link), whole playlists and profiles.",

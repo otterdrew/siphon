@@ -30,6 +30,7 @@ data class Settings(
     val sortByType: Boolean = false,
     val signedIn: Boolean = true,
     val autoUpdate: Boolean = true,
+    val checkUpdates: Boolean = true,
     val nightly: Boolean = false,
     val reduceMotion: Boolean = false,
     val autoStart: Boolean = true,
@@ -85,7 +86,7 @@ object Store {
             mp3Quality = p.getInt("mp3Quality", 0).coerceIn(0, 3),
             subtitles = p.getBoolean("subtitles", false), thumbnail = p.getBoolean("thumbnail", false),
             sortByType = p.getBoolean("sortByType", false), signedIn = p.getBoolean("signedIn", true),
-            autoUpdate = p.getBoolean("autoUpdate", true), nightly = p.getBoolean("nightly", false),
+            autoUpdate = p.getBoolean("autoUpdate", true), checkUpdates = p.getBoolean("checkUpdates", true), nightly = p.getBoolean("nightly", false),
             reduceMotion = p.getBoolean("reduceMotion", false), autoStart = p.getBoolean("autoStart", true),
         )
         _library.value = loadLibrary()
@@ -95,7 +96,7 @@ object Store {
         val s = change(_settings.value); _settings.value = s
         prefs.edit().putInt("format", s.format).putInt("quality", s.quality).putInt("mp3Quality", s.mp3Quality)
             .putBoolean("subtitles", s.subtitles).putBoolean("thumbnail", s.thumbnail).putBoolean("sortByType", s.sortByType)
-            .putBoolean("signedIn", s.signedIn).putBoolean("autoUpdate", s.autoUpdate).putBoolean("nightly", s.nightly)
+            .putBoolean("signedIn", s.signedIn).putBoolean("autoUpdate", s.autoUpdate).putBoolean("checkUpdates", s.checkUpdates).putBoolean("nightly", s.nightly)
             .putBoolean("reduceMotion", s.reduceMotion).putBoolean("autoStart", s.autoStart).apply()
     }
 

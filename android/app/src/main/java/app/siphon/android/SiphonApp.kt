@@ -22,6 +22,7 @@ class SiphonApp : Application() {
         super.onCreate()
         Store.init(this)
         EngineHost.start(this)
+        AppUpdate.start(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(DownloadService.CHANNEL_PROGRESS, "Downloads in progress", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(DownloadService.CHANNEL_DONE, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT))
