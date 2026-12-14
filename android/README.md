@@ -1,4 +1,4 @@
-# Siphon 1.0 for Android
+# Siphon for Android
 
 A phone version of Siphon (Kotlin + Jetpack Compose) built around the same engine:
 yt-dlp, run on the phone by youtubedl-android 0.18.1 together with Python, FFmpeg and QuickJS.

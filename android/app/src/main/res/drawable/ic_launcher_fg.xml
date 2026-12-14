@@ -1,5 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A single droplet in the app's aqua-to-violet colours. Sized to stay inside the adaptive-icon safe zone (66 dp circle). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="6.5" android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M54,33 L54,63 M41,51 L54,64 L67,51 M39,75 L69,75" />
+    <path android:pathData="M54,26 C46,37 36,50 36,64 A18,18 0 0 0 72,64 C72,50 62,37 54,26 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="26" android:endX="54" android:endY="82"
+                android:startColor="#5EF0D2" android:endColor="#8B7CFF" />
+        </aapt:attr>
+    </path>
 </vector>

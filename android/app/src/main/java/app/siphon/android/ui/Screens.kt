@@ -100,6 +100,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.siphon.android.BuildConfig
 import app.siphon.android.Downloads
 import app.siphon.android.Engine
 import app.siphon.android.EngineHost
@@ -540,7 +541,7 @@ fun SettingsScreen() {
 
         SectionTitle("About")
         Panel(padding = 16.dp) {
-            Text("Siphon 1.0 for Android", color = C.Text, fontWeight = FontWeight.Bold)
+            Text("Siphon " + BuildConfig.VERSION_NAME + " for Android", color = C.Text, fontWeight = FontWeight.Bold)
             Text("Grab anything, from anywhere.", color = C.Sub, fontSize = 12.sp)
             Text(
                 "Built on yt-dlp (Unlicense), Python (PSF), FFmpeg (LGPL/GPL), QuickJS (MIT) and youtubedl-android (GPL-3.0). " +
