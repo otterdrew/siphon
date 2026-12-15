@@ -18,7 +18,7 @@ has the options for each one.
 
 | Video | Options |
 |---|---|
-| MP4 | Original (no re-encode), H.264 high / balanced / small, H.265 (HEVC) |
+| MP4 | Original (H.264 + AAC so it plays everywhere), H.264 high / balanced / small, H.265 (HEVC) |
 | MKV | Original, lossless FFV1, H.264 |
 | WEBM | Original VP9/AV1 + Opus when the site has it (else VP9), VP9 high / small |
 | MOV | ProRes 422 HQ, ProRes 4444, H.264 |

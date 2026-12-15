@@ -27,8 +27,8 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("Siphon")]
 [assembly: AssemblyDescription("Grab video, audio, images and files from almost any link")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyFileVersion("1.0.3.0")]
 
 namespace Siphon
 {
@@ -523,7 +523,7 @@ namespace Siphon
         }
         void NewLog()
         {
-            string dir = Path.Combine(AppPaths.Data, "logs"); Directory.CreateDirectory(dir); lastLog = Path.Combine(dir, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff") + ".log"); activity.Clear(); Log("Siphon 1.0 / " + DateTime.Now.ToString("f"));
+            string dir = Path.Combine(AppPaths.Data, "logs"); Directory.CreateDirectory(dir); lastLog = Path.Combine(dir, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff") + ".log"); activity.Clear(); Log("Siphon " + typeof(SiphonApp).Assembly.GetName().Version.ToString(3) + " / " + DateTime.Now.ToString("f"));
             foreach (var old in new DirectoryInfo(dir).GetFiles("*.log").OrderByDescending(f => f.LastWriteTime).Skip(20)) { try { old.Delete(); } catch { } }
         }
         void Log(string line) { if (activity.Length > 200000) activity.Remove(0, 80000); activity.AppendLine(line); try { if (lastLog != null) File.AppendAllText(lastLog, line + Environment.NewLine, Encoding.UTF8); } catch { } }
@@ -621,7 +621,7 @@ namespace Siphon
             if (sampleTitle != null)
             {
                 var item = new QueueItem { Url = "https://example.org/preview", Title = sampleTitle, State = "Downloading", Detail = "YouTube · Video · 64%  ·  8.2 MB/s  ·  00:00:03 left" };
-                items.Add(item); DisplayItem(item); SetDetected("YouTube · Video → MP4"); SetStateLook("Downloading"); AnimateProgress(64); SetStatus("Downloading"); statusSub.Text = "YouTube · Video → MP4 · Original / no re-encode";
+                items.Add(item); DisplayItem(item); SetDetected("YouTube · Video → MP4"); SetStateLook("Downloading"); AnimateProgress(64); SetStatus("Downloading"); statusSub.Text = "YouTube · Video → MP4 · Original / plays everywhere";
                 await Task.Delay(900);
             }
             Window.UpdateLayout(); Capture(path);

@@ -113,7 +113,7 @@ namespace Siphon
         public static bool IsVideo(int format) { return format >= MP4 && format <= GIF; }
         public static readonly string[][] Profiles = {
             new [] { "Detect each link" },
-            new [] { "Original / no re-encode", "High quality / H.264", "Balanced / H.264", "Small file / H.264", "Smaller file / H.265 (HEVC)" },
+            new [] { "Original / plays everywhere", "High quality / H.264", "Balanced / H.264", "Small file / H.264", "Smaller file / H.265 (HEVC)" },
             new [] { "Original / no re-encode", "Lossless / FFV1", "High quality / H.264" },
             new [] { "Original when possible / else VP9", "High quality / VP9", "Small file / VP9" },
             new [] { "Editing / ProRes 422 HQ", "Editing / ProRes 4444", "High quality / H.264" },
@@ -173,7 +173,8 @@ namespace Siphon
                 case GIF: return "Silent, looping GIF for short clips (up to " + (int)(GifMaxSeconds / 60) + " minutes). Large files and only 256 colours.";
                 case WEBM: return profile == 0 ? "Keeps the original VP9/AV1 and Opus streams when the site has them; otherwise converts to VP9." : "Converts to VP9 video and Opus audio. VP9 encoding is slow on long videos.";
             }
-            if ((format == MP4 || format == MKV) && profile == 0) return "Keeps the original video and audio streams. No re-encoding or quality loss.";
+            if (format == MP4 && profile == 0) return "Original quality as H.264 + AAC, which plays everywhere. Kept as is when the site has it; otherwise only the part that won't play is converted.";
+            if (format == MKV && profile == 0) return "Keeps the original video and audio streams exactly (often AV1, VP9 or H.265). No re-encoding or quality loss.";
             if (format == MP4 && profile == 4) return "H.265 (HEVC) files are about half the size of H.264. Some older players can't open them.";
             if (format == MKV && profile == 1) return "Lossless FFV1 video with original audio. Large files; no lost detail from video encoding.";
             if (format == AVI && profile == 2) return "Lossless FFV1 video and uncompressed PCM audio. Large files; player support varies.";
@@ -241,6 +242,8 @@ namespace Siphon
                 string pick = "bv*" + cap + "+ba/b" + cap + "/bv*+ba/b";
                 if (o.Format == WEBM) pick = "bv*[ext=webm]" + cap + "+ba[ext=webm]/" + pick;
                 a.AddRange(new [] { "--format", pick, "--merge-output-format", ext, "--remux-video", ext });
+                // MP4 should open everywhere (Firefox, Premiere, After Effects, older TVs): among the formats at the best resolution, prefer H.264 + AAC over AV1, VP9 and H.265.
+                if (o.Format == MP4) a.AddRange(new [] { "--format-sort", "res,fps,vcodec:h264,acodec:aac" });
             }
             if (o.Subtitles) a.AddRange(new [] { "--write-subs", "--write-auto-subs", "--sub-langs", "en.*", "--convert-subs", "srt" });
             if (o.Thumbnail) a.AddRange(new [] { "--write-thumbnail", "--convert-thumbnails", "jpg" });
@@ -700,6 +703,50 @@ namespace Siphon
             }
             return new [] { video, audio };
         }
+        /// <summary>
+        /// FFmpeg options that make an MP4 play everywhere: H.264 video and AAC (or MP3) audio. Streams that already fit are copied untouched.
+        /// Returns null when nothing needs changing. videoCodec / audioCodec come from ffprobe ("none" for a missing stream).
+        /// </summary>
+        public static List<string> CompatibilityArguments(string source, string target, string videoCodec, string audioCodec)
+        {
+            if (videoCodec == null || audioCodec == null) return null;
+            bool videoOk = IsOneOf(videoCodec, "h264", "none"), audioOk = IsOneOf(audioCodec, "aac", "mp3", "none");
+            if (videoOk && audioOk) return null;
+            var a = new List<string> { "-hide_banner", "-nostdin", "-loglevel", "warning", "-y", "-i", source, "-progress", "pipe:1", "-nostats", "-threads", "4", "-map", "0:v:0?", "-map", "0:a:0?" };
+            if (videoOk) a.AddRange(new [] { "-c:v", "copy" }); else a.AddRange(new [] { "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p" });
+            if (audioOk) a.AddRange(new [] { "-c:a", "copy" }); else a.AddRange(new [] { "-c:a", "aac", "-b:a", "192k" });
+            a.AddRange(new [] { "-movflags", "+faststart", target }); return a;
+        }
+        /// <summary>Re-encodes only the stream of an MP4 that common players can't open (AV1, VP9, H.265 video; Opus audio). Keeps the same file name.</summary>
+        static async Task<string> MakePlayable(string file, Action<EngineEvent> output, CancellationToken token)
+        {
+            string[] codecs = await ProbeCodecs(file, token).ConfigureAwait(false);
+            string partial = file + ".converting.mp4";
+            var args = CompatibilityArguments(file, partial, codecs[0], codecs[1]);
+            if (args == null) return file;
+            var probe = new StringBuilder(); object gate = new object();
+            int probeCode = await RunTool("ffprobe.exe", new List<string> { "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", file }, line => { lock (gate) probe.AppendLine(line); }, token).ConfigureAwait(false);
+            double duration; if (probeCode != 0 || !Double.TryParse(probe.ToString().Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out duration)) duration = 0;
+            string what = !IsOneOf(codecs[0], "h264", "none") ? "Converting " + codecs[0].ToUpperInvariant() + " video to H.264" : "Converting " + codecs[1] + " audio to AAC";
+            output(new EngineEvent { Kind = "log", Text = what + " so the MP4 plays everywhere." });
+            output(new EngineEvent { Kind = "phase", Text = what, Percent = -1 });
+            var errors = new List<string>();
+            try
+            {
+                int code = await RunTool("ffmpeg.exe", args, delegate(string line) {
+                    lock (gate)
+                    {
+                        if (line.StartsWith("out_time_us=")) { double us; Double.TryParse(line.Substring(12), NumberStyles.Float, CultureInfo.InvariantCulture, out us); double pc = duration > 0 ? Math.Min(100, Math.Max(0, us / 1000000 / duration * 100)) : -1; output(new EngineEvent { Kind = "encoding", Percent = pc, Text = what + (pc >= 0 ? " · " + pc.ToString("0") + "%" : "") }); }
+                        else if (!line.Contains("=")) { if (errors.Count < 20) errors.Add(line); output(new EngineEvent { Kind = "log", Text = line }); }
+                    }
+                }, token).ConfigureAwait(false);
+                if (code != 0 || !File.Exists(partial) || new FileInfo(partial).Length == 0) throw new Exception("Making the MP4 playable failed. " + String.Join(" ", errors.Take(4)));
+                token.ThrowIfCancellationRequested();
+                File.Delete(file); File.Move(partial, file);
+                return file;
+            }
+            finally { if (File.Exists(partial)) { try { File.Delete(partial); } catch { } } }
+        }
         static async Task<string> Convert(string source, DownloadOptions o, Action<EngineEvent> output, CancellationToken token)
         {
             string stem = Path.GetFileNameWithoutExtension(source);
@@ -755,7 +802,9 @@ namespace Siphon
             }, token).ConfigureAwait(false);
             if (code != 0 && (String.IsNullOrEmpty(file) || !File.Exists(file))) throw new Exception(Friendly(errors.Count > 0 ? String.Join(" ", errors.Take(2)) : "Download failed (exit " + code + ").", url, o.Cookies));
             if (String.IsNullOrEmpty(file) || !File.Exists(file)) throw new Exception("The engine did not return a finished file. Open Activity for details.");
-            return NeedsConversion(o) ? await Convert(file, o, output, token).ConfigureAwait(false) : file;
+            if (NeedsConversion(o)) return await Convert(file, o, output, token).ConfigureAwait(false);
+            if (o.Format == MP4 && o.Profile == 0 && file.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)) return await MakePlayable(file, output, token).ConfigureAwait(false);
+            return file;
         }
     }
 }

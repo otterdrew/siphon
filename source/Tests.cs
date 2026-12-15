@@ -53,6 +53,16 @@ namespace Siphon
             var tweet = Engine.ParseMedia("{\"_type\":\"playlist\",\"extractor\":\"twitter\",\"extractor_key\":\"Twitter\",\"title\":\"post\",\"playlist_count\":2,\"entries\":[{\"vcodec\":\"avc1\",\"height\":720}]}", "https://x.com/a/status/1");
             check(tweet.Kind == "Video" && tweet.Count == 2 && tweet.Platform == "X", "Multi-video post accepted");
             rejected = false; try { Engine.ParseMedia("{\"_type\":\"playlist\",\"extractor_key\":\"YoutubeTab\",\"playlist_count\":200,\"entries\":[{}]}", "https://youtube.com/playlist?list=x"); } catch { rejected = true; } check(rejected, "Reject whole playlists");
+            // MP4 "Original" must play everywhere: prefer H.264 + AAC, then convert only what still won't play.
+            check(Engine.Arguments("https://example.org/v", new DownloadOptions { Folder = "C:\\x", Format = Engine.MP4 }).Contains("res,fps,vcodec:h264,acodec:aac"), "MP4 prefers H.264 + AAC");
+            check(!Engine.Arguments("https://example.org/v", new DownloadOptions { Folder = "C:\\x", Format = Engine.MKV }).Contains("--format-sort"), "MKV keeps the site's own original");
+            check(Engine.CompatibilityArguments("a.mp4", "b.mp4", "h264", "aac") == null && Engine.CompatibilityArguments("a.mp4", "b.mp4", "h264", "none") == null && Engine.CompatibilityArguments("a.mp4", "b.mp4", null, null) == null, "Playable MP4 is left alone");
+            var hevc = Engine.CompatibilityArguments("a.mp4", "b.mp4", "hevc", "aac");
+            check(hevc != null && hevc.Contains("libx264") && hevc[hevc.IndexOf("-c:a") + 1] == "copy", "H.265 video becomes H.264, AAC kept");
+            var av1 = Engine.CompatibilityArguments("a.mp4", "b.mp4", "av1", "opus");
+            check(av1 != null && av1.Contains("libx264") && av1[av1.IndexOf("-c:a") + 1] == "aac" && av1[av1.Count - 1] == "b.mp4", "AV1 + Opus becomes H.264 + AAC");
+            var opus = Engine.CompatibilityArguments("a.mp4", "b.mp4", "h264", "opus");
+            check(opus != null && opus[opus.IndexOf("-c:v") + 1] == "copy" && opus.Contains("aac"), "Opus audio alone is converted");
             check(Engine.Resolve(new DownloadOptions { Format = Engine.Auto }, new MediaInfo { Kind = "Unknown" }).Format == Engine.MP4, "Unknown media falls back to MP4");
             var direct = Engine.Resolve(new DownloadOptions { Format = Engine.Auto }, new MediaInfo { Kind = "Image", Direct = true, DirectUrl = "https://cdn.discordapp.com/attachments/1/2/a.png" });
             check(Engine.SavesDirectly(direct) && Engine.OutputLabel(direct) == "Original file", "Direct images save untouched");
