@@ -18,7 +18,7 @@ has the options for each one.
 
 | Video | Options |
 |---|---|
-| MP4 | Original (H.264 + AAC so it plays everywhere), H.264 high / balanced / small, H.265 (HEVC) |
+| MP4 | Original (saved as the site sends it, so it's fast), H.264 high / balanced / small, H.265 (HEVC) |
 | MKV | Original, lossless FFV1, H.264 |
 | WEBM | Original VP9/AV1 + Opus when the site has it (else VP9), VP9 high / small |
 | MOV | ProRes 422 HQ, ProRes 4444, H.264 |
@@ -35,6 +35,12 @@ has the options for each one.
 | WAV | PCM 16-bit, 24-bit, 32-bit float |
 | AIFF | PCM 16-bit, 24-bit |
 | ALAC | Apple Lossless (.m4a) |
+
+**MP4 and VP9.** Siphon takes H.264 when a site offers it at the best resolution. 1440p and 4K are
+usually VP9 or AV1, and those are saved as they are, so a video is done as soon as it's downloaded.
+If your editor or player can't open VP9, turn on Settings → *Convert MP4 videos to H.264* (**slow**).
+It uses your graphics card when it can. Short H.265 clips (3 minutes or less) are always converted,
+because Firefox and many players can't open them and it only takes seconds.
 
 Lossless formats keep the source exactly. They can't add back detail that a
 compressed source (like YouTube audio) never had.
@@ -57,8 +63,11 @@ compressed source (like YouTube audio) never had.
 - **Signed-in downloads**: uses your browser login (yt-dlp
   `--cookies-from-browser`) for private, age-restricted or login-only posts.
   Firefox works best; close Chromium browsers fully first.
-- **Update download engine**: updates yt-dlp. Do this when a site breaks.
-  Bundled engine: yt-dlp 2026.12.06.
+- **Convert MP4 videos to H.264**: off by default, because it's slow. See above.
+- **Update download engine**: updates yt-dlp. Do this when a site breaks. Siphon also does it by
+  itself every few days.
+- **Tell me about new versions**: asks GitHub at most twice a day whether a newer Siphon is out, and
+  shows an Update button. Nothing about you is sent, and nothing installs until you press it.
 
 Only download what you have the right to save.
 
@@ -67,8 +76,12 @@ Only download what you have the right to save.
 `Siphon.exe --icon app.ico` redraws the app icon (rebuild afterwards to embed it).
 `Siphon.exe --self-test report.json` runs the engine checks.
 `Siphon.exe --inspect-test urls.txt out.txt` reads each link without downloading.
-`Siphon.exe --download-test <url> <folder> <quality> <format> <option> <log>` downloads one link.
+`Siphon.exe --download-test <url> <folder> <quality> <format> <option> <log> [convert]` downloads one link.
 `Siphon.exe --flow-test urls.txt folder report.json` pastes each link into the real UI.
 
 Built on [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org)
 and [Deno](https://deno.com). Their licenses are in `licenses`.
+
+Siphon's own code is MIT. The downloads also contain programs with their own licenses: the FFmpeg
+build is GPL v3, and the Android app uses
+[youtubedl-android](https://github.com/yausername/youtubedl-android), which is GPL v3 too.

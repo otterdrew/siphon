@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -30,6 +31,7 @@ class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var running = false
     private var wake: PowerManager.WakeLock? = null
+    private var wifi: WifiManager.WifiLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -39,6 +41,9 @@ class DownloadService : Service() {
         if (running) return START_NOT_STICKY
         running = true
         wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Siphon:download").apply { setReferenceCounted(false); acquire(6 * 60 * 60 * 1000L) }
+        // Android slows Wi-Fi down when the screen is off. This keeps it at full speed until the queue is done.
+        @Suppress("DEPRECATION")
+        wifi = try { (applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager)?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Siphon:download")?.apply { setReferenceCounted(false); acquire() } } catch (_: Exception) { null }
         val nm = getSystemService(NotificationManager::class.java)
         scope.launch {
             var saved = 0; var failed = 0
@@ -53,7 +58,7 @@ class DownloadService : Service() {
             } while (!run.isCancelled && Downloads.items.value.any { it.state == ItemState.Waiting })
             if (saved + failed > 0) nm.notify(ID_DONE, doneNotification(saved, failed))
             running = false
-            wake?.let { if (it.isHeld) it.release() }
+            releaseLocks()
             ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -100,5 +105,7 @@ class DownloadService : Service() {
             .setContentText(text).setAutoCancel(true).setContentIntent(tap).build()
     }
 
-    override fun onDestroy() { scope.cancel(); wake?.let { if (it.isHeld) it.release() }; super.onDestroy() }
+    private fun releaseLocks() { wake?.let { if (it.isHeld) it.release() }; wifi?.let { if (it.isHeld) it.release() } }
+
+    override fun onDestroy() { scope.cancel(); releaseLocks(); super.onDestroy() }
 }

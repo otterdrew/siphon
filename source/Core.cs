@@ -28,6 +28,10 @@ namespace Siphon
         public bool ReduceMotion { get; set; }
         public bool OpenFolderWhenDone { get; set; }
         public bool AutomaticFormat { get; set; }
+        /// <summary>Re-encode VP9 / AV1 / H.265 MP4s to H.264. Off by default: it is slow.</summary>
+        public bool ConvertVideo { get; set; }
+        /// <summary>Stored as "off" so settings saved by older versions keep the check on.</summary>
+        public bool UpdateCheckOff { get; set; }
     }
     public static class AppPaths
     {
@@ -77,6 +81,8 @@ namespace Siphon
         public bool Thumbnail;
         /// <summary>True when Siphon picked the output itself (Auto), so direct files are saved untouched.</summary>
         public bool Auto;
+        /// <summary>MP4 only: re-encode video that isn't H.264. Slow, so it is the user's choice.</summary>
+        public bool ConvertVideo;
         public MediaInfo Info;
     }
     public class MediaInfo
@@ -93,6 +99,10 @@ namespace Siphon
         /// <summary>Address the engine should use when it differs from the pasted link (for example a Vimeo player link).</summary>
         public string SourceUrl;
         public long Size = -1;
+        /// <summary>What the engine said about this link, so the download doesn't have to read the page a second time.</summary>
+        public string EngineJson;
+        public DateTime ReadAt;
+        public int Cookies;
         public string Label { get { return Platform + " · " + Kind + (Count > 1 ? " ×" + Count : ""); } }
     }
     public class EngineEvent
@@ -113,7 +123,7 @@ namespace Siphon
         public static bool IsVideo(int format) { return format >= MP4 && format <= GIF; }
         public static readonly string[][] Profiles = {
             new [] { "Detect each link" },
-            new [] { "Original / plays everywhere", "High quality / H.264", "Balanced / H.264", "Small file / H.264", "Smaller file / H.265 (HEVC)" },
+            new [] { "Original / fastest", "High quality / H.264", "Balanced / H.264", "Small file / H.264", "Smaller file / H.265 (HEVC)" },
             new [] { "Original / no re-encode", "Lossless / FFV1", "High quality / H.264" },
             new [] { "Original when possible / else VP9", "High quality / VP9", "Small file / VP9" },
             new [] { "Editing / ProRes 422 HQ", "Editing / ProRes 4444", "High quality / H.264" },
@@ -148,6 +158,8 @@ namespace Siphon
         // yt-dlp --audio-format / --audio-quality per audio format. AIFF and ALAC are made by FFmpeg afterwards (yt-dlp turns "alac" into AAC).
         static readonly Dictionary<int, string> AudioCodec = new Dictionary<int, string> { { MP3, "mp3" }, { M4A, "m4a" }, { OPUS, "opus" }, { OGG, "vorbis" }, { FLAC, "flac" }, { WAV, "wav" } };
         static readonly Dictionary<int, string[]> AudioQuality = new Dictionary<int, string[]> { { MP3, new [] { "0", "320K", "192K", "128K" } }, { M4A, new [] { "0", "256K", "192K", "128K" } }, { OPUS, new [] { "0", "160K", "128K", "96K" } }, { OGG, new [] { "0", "256K", "192K", "128K" } } };
+        /// <summary>Parts of a video fetched at the same time. 8 fills a fast connection; more made no difference and annoys some sites.</summary>
+        public const int Connections = 8;
         /// <summary>GIF is for clips: longer videos make enormous files.</summary>
         public const double GifMaxSeconds = 120;
         public static readonly string[] CookieSources = { "Off: public posts only", "Firefox", "Chrome", "Edge", "Brave", "Opera", "Vivaldi" };
@@ -173,7 +185,7 @@ namespace Siphon
                 case GIF: return "Silent, looping GIF for short clips (up to " + (int)(GifMaxSeconds / 60) + " minutes). Large files and only 256 colours.";
                 case WEBM: return profile == 0 ? "Keeps the original VP9/AV1 and Opus streams when the site has them; otherwise converts to VP9." : "Converts to VP9 video and Opus audio. VP9 encoding is slow on long videos.";
             }
-            if (format == MP4 && profile == 0) return "Original quality as H.264 + AAC, which plays everywhere. Kept as is when the site has it; otherwise only the part that won't play is converted.";
+            if (format == MP4 && profile == 0) return "Saves the site's best video as is, so it's fast. Uses H.264 when the site has it at that resolution; 1440p and 4K are usually VP9. An editor or old player won't open VP9? Turn on Convert to H.264 below.";
             if (format == MKV && profile == 0) return "Keeps the original video and audio streams exactly (often AV1, VP9 or H.265). No re-encoding or quality loss.";
             if (format == MP4 && profile == 4) return "H.265 (HEVC) files are about half the size of H.264. Some older players can't open them.";
             if (format == MKV && profile == 1) return "Lossless FFV1 video with original audio. Large files; no lost detail from video encoding.";
@@ -212,7 +224,9 @@ namespace Siphon
             if (o.Quality < 0 || o.Quality >= Heights.Length || o.Format < 0 || o.Format >= Formats.Length || o.Profile < 0 || o.Profile >= Profiles[o.Format].Length || o.Cookies < 0 || o.Cookies >= CookieSources.Length) throw new ArgumentException("Choose a valid resolution, format, and encoding profile.");
         }
         static void AddCookies(List<string> a, int cookies) { if (cookies > 0 && cookies < CookieIds.Length) { a.Add("--cookies-from-browser"); a.Add(CookieIds[cookies]); } }
-        public static List<string> Arguments(string url, DownloadOptions o)
+        public static List<string> Arguments(string url, DownloadOptions o) { return Arguments(url, o, null); }
+        /// <summary>infoFile: link information saved by Inspect. The engine then skips reading the page again (and falls back to the link if it went stale).</summary>
+        public static List<string> Arguments(string url, DownloadOptions o, string infoFile)
         {
             if (!ValidUrl(url)) throw new ArgumentException("Enter one complete http:// or https:// link per line."); Validate(o);
             if (o.Format == Auto) throw new ArgumentException("Inspect the link and resolve Auto before building download arguments.");
@@ -220,7 +234,7 @@ namespace Siphon
             string suffix = convert ? "source" : ProfileTag(o);
             var a = new List<string> {
                 "--ignore-config", "--no-playlist", "--playlist-items", "1:30", "--no-overwrites", "--continue", "--newline", "--progress", "--no-colors", "--no-quiet", "--no-simulate",
-                "--encoding", "utf-8", "--windows-filenames", "--socket-timeout", "30", "--retries", "5", "--fragment-retries", "5", "--extractor-retries", "2", "--concurrent-fragments", "4", "--progress-delta", "0.3",
+                "--encoding", "utf-8", "--windows-filenames", "--socket-timeout", "30", "--retries", "5", "--fragment-retries", "5", "--extractor-retries", "2", "--concurrent-fragments", Connections.ToString(CultureInfo.InvariantCulture), "--progress-delta", "0.3",
                 "--ffmpeg-location", AppPaths.Bin, "--js-runtimes", "deno:" + Path.Combine(AppPaths.Bin, "deno.exe"), "--paths", target,
                 "--paths", "subtitle:" + o.Folder, "--paths", "thumbnail:" + o.Folder,
                 "--output", IsAudio(o.Format) ? "%(title).90B [%(id)s] [audio-" + suffix + "].%(ext)s" : "%(title).85B [%(id)s] [%(resolution)s] [" + suffix + "].%(ext)s",
@@ -242,11 +256,12 @@ namespace Siphon
                 string pick = "bv*" + cap + "+ba/b" + cap + "/bv*+ba/b";
                 if (o.Format == WEBM) pick = "bv*[ext=webm]" + cap + "+ba[ext=webm]/" + pick;
                 a.AddRange(new [] { "--format", pick, "--merge-output-format", ext, "--remux-video", ext });
-                // MP4 should open everywhere (Firefox, Premiere, After Effects, older TVs): among the formats at the best resolution, prefer H.264 + AAC over AV1, VP9 and H.265.
+                // Among the formats at the best resolution, prefer H.264 + AAC: it opens everywhere and needs no conversion.
                 if (o.Format == MP4) a.AddRange(new [] { "--format-sort", "res,fps,vcodec:h264,acodec:aac" });
             }
             if (o.Subtitles) a.AddRange(new [] { "--write-subs", "--write-auto-subs", "--sub-langs", "en.*", "--convert-subs", "srt" });
             if (o.Thumbnail) a.AddRange(new [] { "--write-thumbnail", "--convert-thumbnails", "jpg" });
+            if (infoFile != null) { a.Add("--load-info-json"); a.Add(infoFile); return a; }
             a.Add("--"); a.Add(url); return a;
         }
         public static EngineEvent Parse(string line)
@@ -281,6 +296,8 @@ namespace Siphon
             using (var process = new Process { StartInfo = info })
             {
                 process.Start();
+                // Encoding may use every core, but at low priority so the PC stays usable.
+                if (tool == "ffmpeg.exe") { try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { } }
                 using (token.Register(delegate { KillTree(process); }))
                 {
                     var stdout = Pump(process.StandardOutput, output); var stderr = Pump(process.StandardError, output);
@@ -395,14 +412,14 @@ namespace Siphon
 
         // ---------- Plain HTTP: direct files and page scanning ----------
         const string BrowserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-        static HttpWebRequest Request(string url, string method)
+        internal static HttpWebRequest Request(string url, string method)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12 | SecurityProtocolType.Tls11;
             var r = (HttpWebRequest)WebRequest.Create(url); r.Method = method; r.UserAgent = BrowserAgent; r.AllowAutoRedirect = true; r.MaximumAutomaticRedirections = 10;
             r.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate; r.Timeout = 30000; r.ReadWriteTimeout = 60000; r.Accept = "*/*";
             r.Headers["Accept-Language"] = "en-US,en;q=0.9"; return r;
         }
-        static async Task<HttpWebResponse> GetResponse(HttpWebRequest r, CancellationToken token)
+        internal static async Task<HttpWebResponse> GetResponse(HttpWebRequest r, CancellationToken token)
         {
             using (token.Register(r.Abort))
             {
@@ -470,8 +487,23 @@ namespace Siphon
         }
         public static async Task<string> DirectDownload(string url, string folder, Action<EngineEvent> output, CancellationToken token)
         {
-            Directory.CreateDirectory(folder); var request = Request(url, "GET");
-            using (var resp = await GetResponse(request, token).ConfigureAwait(false))
+            Directory.CreateDirectory(folder); string whole = null;
+            var first = Request(url, "GET"); string address = null; long length = -1; string name = null; bool ranges = false;
+            using (var head = await GetResponse(first, token).ConfigureAwait(false))
+            {
+                address = (head.ResponseUri ?? new Uri(url)).AbsoluteUri; length = head.ContentLength; name = FileNameFor(head, url);
+                ranges = (head.Headers["Accept-Ranges"] ?? "").ToLowerInvariant().Contains("bytes") && String.IsNullOrEmpty(head.ContentEncoding);
+                if (ranges && length >= SplitFrom) first.Abort(); else whole = await SaveWhole(first, head, url, folder, output, token).ConfigureAwait(false);
+            }
+            if (whole != null) return whole;
+            string target = UniquePath(Path.Combine(folder, name)), part = target + ".part"; output(new EngineEvent { Kind = "title", Text = Path.GetFileName(target) });
+            try { if (await FetchInParts(address, part, length, output, token).ConfigureAwait(false)) { File.Move(part, target); output(ProgressEvent(length, length, 0, 0)); return target; } }
+            finally { if (File.Exists(part)) { try { File.Delete(part); } catch { } } }
+            output(new EngineEvent { Kind = "log", Text = "The server allows one connection only; downloading the ordinary way." });
+            var again = Request(url, "GET"); using (var resp = await GetResponse(again, token).ConfigureAwait(false)) return await SaveWhole(again, resp, url, folder, output, token).ConfigureAwait(false);
+        }
+        static async Task<string> SaveWhole(HttpWebRequest request, HttpWebResponse resp, string url, string folder, Action<EngineEvent> output, CancellationToken token)
+        {
             {
                 string target = UniquePath(Path.Combine(folder, FileNameFor(resp, url))), part = target + ".part";
                 long total = resp.ContentLength, done = 0, lastBytes = 0, lastTick = 0; var clock = Stopwatch.StartNew();
@@ -499,6 +531,50 @@ namespace Siphon
                     File.Move(part, target); output(ProgressEvent(done, done, 0, 0)); return target;
                 }
                 finally { if (File.Exists(part)) { try { File.Delete(part); } catch { } } }
+            }
+        }
+        /// <summary>Big plain files are fetched in several parts at once, because many hosts limit the speed of each connection.</summary>
+        public const long SplitFrom = 12L << 20; const int DirectParts = 6;
+        public static long[][] SplitRanges(long total, int parts)
+        {
+            var list = new List<long[]>(); long size = total / parts; for (int i = 0; i < parts; i++) list.Add(new [] { i * size, i == parts - 1 ? total - 1 : (i + 1) * size - 1 }); return list.ToArray();
+        }
+        static async Task FetchRange(string url, string part, long from, long to, Action<int> got, CancellationToken token)
+        {
+            var r = Request(url, "GET"); r.AutomaticDecompression = DecompressionMethods.None; r.AddRange(from, to); r.ServicePoint.ConnectionLimit = 32;
+            using (var resp = await GetResponse(r, token).ConfigureAwait(false))
+            {
+                if (resp.StatusCode != HttpStatusCode.PartialContent || !(resp.Headers["Content-Range"] ?? "").StartsWith("bytes " + from + "-")) throw new IOException("The server ignored the range.");
+                using (token.Register(r.Abort)) using (var input = resp.GetResponseStream()) using (var file = new FileStream(part, FileMode.Open, FileAccess.Write, FileShare.ReadWrite, 1 << 16, true))
+                {
+                    file.Position = from; long left = to - from + 1; var buffer = new byte[1 << 16];
+                    while (left > 0)
+                    {
+                        int n = await input.ReadAsync(buffer, 0, (int)Math.Min(buffer.Length, left), token).ConfigureAwait(false); if (n <= 0) throw new IOException("The connection closed early.");
+                        await file.WriteAsync(buffer, 0, n, token).ConfigureAwait(false); left -= n; got(n);
+                    }
+                }
+            }
+        }
+        /// <summary>Returns false when the server won't do it; the caller then downloads the ordinary way.</summary>
+        static async Task<bool> FetchInParts(string url, string part, long total, Action<EngineEvent> output, CancellationToken token)
+        {
+            long done = 0;
+            using (var all = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                try
+                {
+                    using (var f = new FileStream(part, FileMode.Create, FileAccess.Write)) f.SetLength(total);
+                    var work = Task.WhenAll(SplitRanges(total, DirectParts).Select(async p => { try { await FetchRange(url, part, p[0], p[1], n => Interlocked.Add(ref done, n), all.Token).ConfigureAwait(false); } catch { all.Cancel(); throw; } }).ToArray());
+                    long last = 0; var clock = Stopwatch.StartNew(); double lastAt = 0;
+                    while (await Task.WhenAny(work, Task.Delay(300)).ConfigureAwait(false) != work)
+                    {
+                        long now = Interlocked.Read(ref done); double at = clock.Elapsed.TotalSeconds, speed = (now - last) / Math.Max(.05, at - lastAt); last = now; lastAt = at;
+                        output(ProgressEvent(now, total, speed, speed > 0 ? (total - now) / speed : 0));
+                    }
+                    await work.ConfigureAwait(false); return Interlocked.Read(ref done) == total;
+                }
+                catch (Exception) { token.ThrowIfCancellationRequested(); return false; }
             }
         }
         static string Attr(string tag, string name)
@@ -617,12 +693,12 @@ namespace Siphon
             }
             string[] read = await ReadMetadata(url, cookies, token).ConfigureAwait(false);
             string json = read[0], failure = read[1];
-            if (failure == null) return ParseMedia(json, url);
+            if (failure == null) return Remember(ParseMedia(json, url), json, cookies);
             string alternate = AlternateUrl(url);
             if (alternate != null)
             {
                 string[] second = await ReadMetadata(alternate, cookies, token).ConfigureAwait(false);
-                if (second[1] == null) { var info = ParseMedia(second[0], url); info.SourceUrl = alternate; return info; }
+                if (second[1] == null) { var info = Remember(ParseMedia(second[0], url), second[0], cookies); info.SourceUrl = alternate; return info; }
             }
             // yt-dlp could not handle it: look for media on the page itself, unless the site is asking for a login.
             if (!NeedsLogin(failure))
@@ -635,6 +711,12 @@ namespace Siphon
             }
             throw new Exception(Friendly(failure, url, cookies));
         }
+        static MediaInfo Remember(MediaInfo info, string json, int cookies) { info.EngineJson = json; info.ReadAt = DateTime.UtcNow; info.Cookies = cookies; return info; }
+        /// <summary>Media addresses expire and posts with several videos were only read in part, so only fresh, single items are reused. Some sites only list subtitles when asked.</summary>
+        public static bool CanReuse(DownloadOptions o, DateTime now)
+        {
+            var i = o.Info; return i != null && !i.Direct && !String.IsNullOrEmpty(i.EngineJson) && i.Count == 1 && !o.Subtitles && i.Cookies == o.Cookies && now - i.ReadAt < TimeSpan.FromMinutes(20) && i.EngineJson.IndexOf("\"_type\": \"playlist\"", StringComparison.Ordinal) < 0;
+        }
         public static bool SavesDirectly(DownloadOptions o) { return o.Info != null && o.Info.Direct && (o.Auto || o.Info.Kind == "Image" || o.Info.Kind == "File" || o.Info.Kind == "Unknown"); }
         public static DownloadOptions Resolve(DownloadOptions o, MediaInfo info)
         {
@@ -642,7 +724,7 @@ namespace Siphon
             if (auto) target = info != null && info.Kind == "Audio" ? MP3 : MP4;
             else if (info != null && info.Kind == "Audio" && IsVideo(target) && !info.Direct) throw new Exception("This link is audio only. Choose Auto or one of the audio formats.");
             if (target == GIF && info != null && info.Duration > GifMaxSeconds) throw new Exception("GIF is for short clips, and this one is " + (info.Duration / 60).ToString("0.#", CultureInfo.InvariantCulture) + " minutes long. Choose MP4 or WEBM instead.");
-            return new DownloadOptions { Folder = o.Folder, Quality = o.Quality, Format = target, Profile = auto ? 0 : o.Profile, Cookies = o.Cookies, Subtitles = o.Subtitles, Thumbnail = o.Thumbnail, Info = info, Auto = auto };
+            return new DownloadOptions { Folder = o.Folder, Quality = o.Quality, Format = target, Profile = auto ? 0 : o.Profile, Cookies = o.Cookies, Subtitles = o.Subtitles, Thumbnail = o.Thumbnail, ConvertVideo = o.ConvertVideo, Info = info, Auto = auto };
         }
         static async Task Pump(StreamReader reader, Action<string> output) { string line; while ((line = await reader.ReadLineAsync().ConfigureAwait(false)) != null) output(line); }
         static void KillTree(Process process)
@@ -656,11 +738,12 @@ namespace Siphon
             catch (InvalidOperationException) { }
             catch (System.ComponentModel.Win32Exception) { try { process.Kill(); } catch { } }
         }
-        public static List<string> ConversionArguments(string source, string target, DownloadOptions o) { return ConversionArguments(source, target, o, null, null); }
+        public static List<string> ConversionArguments(string source, string target, DownloadOptions o) { return ConversionArguments(source, target, o, null, null, Cpu); }
+        public static List<string> ConversionArguments(string source, string target, DownloadOptions o, string videoCodec, string audioCodec) { return ConversionArguments(source, target, o, videoCodec, audioCodec, Cpu); }
         /// <summary>FFmpeg options for the chosen format. videoCodec / audioCodec come from ffprobe ("none" when the stream is missing, null when unknown).</summary>
-        public static List<string> ConversionArguments(string source, string target, DownloadOptions o, string videoCodec, string audioCodec)
+        public static List<string> ConversionArguments(string source, string target, DownloadOptions o, string videoCodec, string audioCodec, string encoder)
         {
-            Validate(o); var a = new List<string> { "-hide_banner", "-nostdin", "-loglevel", "warning", "-y", "-i", source, "-progress", "pipe:1", "-nostats", "-threads", "4" };
+            Validate(o); var a = new List<string> { "-hide_banner", "-nostdin", "-loglevel", "warning", "-y", "-i", source, "-progress", "pipe:1", "-nostats" };
             if (o.Format == AIFF) a.AddRange(new [] { "-map", "0:a:0", "-vn", "-c:a", o.Profile == 0 ? "pcm_s16be" : "pcm_s24be" });
             else if (o.Format == ALAC) a.AddRange(new [] { "-map", "0:a:0", "-vn", "-c:a", "alac" });
             else if (o.Format == GIF)
@@ -682,9 +765,62 @@ namespace Siphon
                 else if (o.Format == MOV && o.Profile < 2) a.AddRange(new [] { "-c:v", "prores_ks", "-profile:v", o.Profile == 0 ? "3" : "4", "-pix_fmt", o.Profile == 0 ? "yuv422p10le" : "yuv444p10le", "-c:a", "pcm_s24le" });
                 else if (o.Format == AVI && o.Profile == 0) a.AddRange(new [] { "-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p", "-c:a", "pcm_s24le" });
                 else if ((o.Format == AVI && o.Profile == 2) || (o.Format == MKV && o.Profile == 1)) a.AddRange(new [] { "-c:v", "ffv1", "-level", "3", "-coder", "1", "-context", "1", "-g", "1", "-slicecrc", "1", "-c:a", o.Format == MKV ? "copy" : "pcm_s24le" });
-                else { int crf = o.Format == MP4 ? new [] { 17, 17, 22, 28 }[o.Profile] : o.Format == AVI ? 22 : 17; a.AddRange(new [] { "-c:v", "libx264", "-preset", "fast", "-crf", crf.ToString(CultureInfo.InvariantCulture), "-pix_fmt", "yuv420p", "-c:a", o.Format == AVI ? "pcm_s24le" : "aac" }); if (o.Format != AVI) a.AddRange(new [] { "-b:a", "192k" }); }
+                else { int crf = o.Format == MP4 ? new [] { 17, 17, 22, 28 }[o.Profile] : o.Format == AVI ? 22 : 17; a.AddRange(H264(crf == 17 ? encoder : Cpu, crf)); a.AddRange(new [] { "-c:a", o.Format == AVI ? "pcm_s24le" : "aac" }); if (o.Format != AVI) a.AddRange(new [] { "-b:a", "192k" }); }
             }
             if (o.Format == MP4 || o.Format == MOV) a.AddRange(new [] { "-movflags", "+faststart" }); a.Add(target); return a;
+        }
+        // ---------- H.264 on the graphics card ----------
+        public const string Cpu = "libx264";
+        static readonly object encoderGate = new object(); static Task<string> encoderTask;
+        /// <summary>The fastest H.264 encoder that really works on this PC (tried once with a tiny clip): NVIDIA, Intel or AMD, otherwise the CPU.</summary>
+        static Task<string> BestEncoder() { lock (encoderGate) return encoderTask ?? (encoderTask = FindEncoder()); }
+        static async Task<string> FindEncoder()
+        {
+            foreach (string name in new [] { "h264_nvenc", "h264_qsv", "h264_amf" })
+            {
+                var a = new List<string> { "-hide_banner", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=640x360:r=30:d=0.3" }; a.AddRange(H264(name, 17)); a.AddRange(new [] { "-f", "null", "-" });
+                try { using (var limit = new CancellationTokenSource(15000)) if (await RunTool("ffmpeg.exe", a, line => { }, limit.Token).ConfigureAwait(false) == 0) return name; }
+                catch (Exception) { }
+            }
+            return Cpu;
+        }
+        /// <summary>Encoder options for one quality level (x264 CRF scale; graphics cards need a slightly higher number for the same look).</summary>
+        public static string[] H264(string encoder, int crf)
+        {
+            string q = (crf + 4).ToString(CultureInfo.InvariantCulture);
+            switch (encoder)
+            {
+                case "h264_nvenc": return new [] { "-c:v", encoder, "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", q, "-b:v", "0", "-pix_fmt", "nv12" };
+                case "h264_qsv": return new [] { "-c:v", encoder, "-preset", "medium", "-global_quality", q, "-pix_fmt", "nv12" };
+                case "h264_amf": return new [] { "-c:v", encoder, "-quality", "quality", "-rc", "cqp", "-qp_i", q, "-qp_p", q, "-pix_fmt", "nv12" };
+                default: return new [] { "-c:v", Cpu, "-preset", "fast", "-crf", crf.ToString(CultureInfo.InvariantCulture), "-pix_fmt", "yuv420p" };
+            }
+        }
+        static async Task<double> ProbeDuration(string file, CancellationToken token)
+        {
+            var text = new StringBuilder(); object gate = new object(); double duration;
+            int code = await RunTool("ffprobe.exe", new List<string> { "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", file }, line => { lock (gate) text.AppendLine(line); }, token).ConfigureAwait(false);
+            return code == 0 && Double.TryParse(text.ToString().Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out duration) ? duration : 0;
+        }
+        /// <summary>Runs FFmpeg with progress. Returns null when it worked, otherwise what went wrong.</summary>
+        static async Task<string> Encode(List<string> args, string target, double duration, string label, Action<EngineEvent> output, CancellationToken token)
+        {
+            var errors = new List<string>(); object gate = new object(); var clock = Stopwatch.StartNew();
+            int code = await RunTool("ffmpeg.exe", args, delegate(string line) {
+                lock (gate)
+                {
+                    if (line.StartsWith("out_time_us="))
+                    {
+                        double us; Double.TryParse(line.Substring(12), NumberStyles.Float, CultureInfo.InvariantCulture, out us); double pc = duration > 0 ? Math.Min(100, Math.Max(0, us / 1000000 / duration * 100)) : -1;
+                        double left = pc > 2 ? clock.Elapsed.TotalSeconds * (100 - pc) / pc : 0;
+                        output(new EngineEvent { Kind = "encoding", Percent = pc, Text = label + (pc >= 0 ? " · " + pc.ToString("0") + "%" : "") + (left >= 1 && left < 604800 ? "  ·  " + TimeSpan.FromSeconds(left).ToString(@"hh\:mm\:ss") + " left" : "") });
+                    }
+                    else if (!line.Contains("=")) { if (errors.Count < 20) errors.Add(line); output(new EngineEvent { Kind = "log", Text = line }); }
+                }
+            }, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (code == 0 && File.Exists(target) && new FileInfo(target).Length > 0) return null;
+            return errors.Count > 0 ? String.Join(" ", errors.Take(4)) : "FFmpeg stopped (exit " + code + ").";
         }
         static bool IsOneOf(string value, params string[] options) { return value != null && options.Contains(value); }
         /// <summary>First video and audio codec names in a file, "none" for a missing stream; nulls when ffprobe fails.</summary>
@@ -703,47 +839,48 @@ namespace Siphon
             }
             return new [] { video, audio };
         }
+        /// <summary>H.265 clips up to this long are converted even with the setting off: Firefox and many players can't open them, and it only takes seconds.</summary>
+        public const double ShortClipSeconds = 180;
+        /// <summary>Whether the video part of a finished MP4 should be re-encoded to H.264. VP9 and AV1 are left alone unless the user turned conversion on.</summary>
+        public static bool ShouldConvertVideo(string videoCodec, double duration, bool userWants)
+        {
+            if (videoCodec == null || IsOneOf(videoCodec, "h264", "none")) return false;
+            return userWants || (videoCodec == "hevc" && duration > 0 && duration <= ShortClipSeconds);
+        }
         /// <summary>
-        /// FFmpeg options that make an MP4 play everywhere: H.264 video and AAC (or MP3) audio. Streams that already fit are copied untouched.
+        /// FFmpeg options that finish an MP4: video to H.264 when asked, audio to AAC when it isn't AAC or MP3 (takes seconds). Everything else is copied untouched.
         /// Returns null when nothing needs changing. videoCodec / audioCodec come from ffprobe ("none" for a missing stream).
         /// </summary>
-        public static List<string> CompatibilityArguments(string source, string target, string videoCodec, string audioCodec)
+        public static List<string> CompatibilityArguments(string source, string target, string videoCodec, string audioCodec, bool convertVideo, string encoder)
         {
             if (videoCodec == null || audioCodec == null) return null;
-            bool videoOk = IsOneOf(videoCodec, "h264", "none"), audioOk = IsOneOf(audioCodec, "aac", "mp3", "none");
-            if (videoOk && audioOk) return null;
-            var a = new List<string> { "-hide_banner", "-nostdin", "-loglevel", "warning", "-y", "-i", source, "-progress", "pipe:1", "-nostats", "-threads", "4", "-map", "0:v:0?", "-map", "0:a:0?" };
-            if (videoOk) a.AddRange(new [] { "-c:v", "copy" }); else a.AddRange(new [] { "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p" });
+            bool audioOk = IsOneOf(audioCodec, "aac", "mp3", "none");
+            if (!convertVideo && audioOk) return null;
+            var a = new List<string> { "-hide_banner", "-nostdin", "-loglevel", "warning", "-y", "-i", source, "-progress", "pipe:1", "-nostats", "-map", "0:v:0?", "-map", "0:a:0?" };
+            if (convertVideo) a.AddRange(H264(encoder, 17)); else a.AddRange(new [] { "-c:v", "copy" });
             if (audioOk) a.AddRange(new [] { "-c:a", "copy" }); else a.AddRange(new [] { "-c:a", "aac", "-b:a", "192k" });
             a.AddRange(new [] { "-movflags", "+faststart", target }); return a;
         }
-        /// <summary>Re-encodes only the stream of an MP4 that common players can't open (AV1, VP9, H.265 video; Opus audio). Keeps the same file name.</summary>
-        static async Task<string> MakePlayable(string file, Action<EngineEvent> output, CancellationToken token)
+        /// <summary>Applies CompatibilityArguments to a finished MP4, keeping the same file name.</summary>
+        static async Task<string> FinishMp4(string file, bool userWants, Action<EngineEvent> output, CancellationToken token)
         {
-            string[] codecs = await ProbeCodecs(file, token).ConfigureAwait(false);
-            string partial = file + ".converting.mp4";
-            var args = CompatibilityArguments(file, partial, codecs[0], codecs[1]);
-            if (args == null) return file;
-            var probe = new StringBuilder(); object gate = new object();
-            int probeCode = await RunTool("ffprobe.exe", new List<string> { "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", file }, line => { lock (gate) probe.AppendLine(line); }, token).ConfigureAwait(false);
-            double duration; if (probeCode != 0 || !Double.TryParse(probe.ToString().Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out duration)) duration = 0;
-            string what = !IsOneOf(codecs[0], "h264", "none") ? "Converting " + codecs[0].ToUpperInvariant() + " video to H.264" : "Converting " + codecs[1] + " audio to AAC";
-            output(new EngineEvent { Kind = "log", Text = what + " so the MP4 plays everywhere." });
-            output(new EngineEvent { Kind = "phase", Text = what, Percent = -1 });
-            var errors = new List<string>();
+            string[] codecs = await ProbeCodecs(file, token).ConfigureAwait(false); if (codecs[0] == null) return file;
+            double duration = await ProbeDuration(file, token).ConfigureAwait(false); bool video = ShouldConvertVideo(codecs[0], duration, userWants);
+            if (CompatibilityArguments(file, file, codecs[0], codecs[1], video, Cpu) == null) return file;
+            string partial = file + ".converting.mp4", encoder = video ? await BestEncoder().ConfigureAwait(false) : Cpu;
+            string what = video ? "Converting " + codecs[0].ToUpperInvariant() + " to H.264" + (encoder == Cpu ? "" : " on your graphics card") : "Converting " + codecs[1] + " audio to AAC";
+            output(new EngineEvent { Kind = "log", Text = what + " (" + encoder + ")." }); output(new EngineEvent { Kind = "phase", Text = what, Percent = -1 });
             try
             {
-                int code = await RunTool("ffmpeg.exe", args, delegate(string line) {
-                    lock (gate)
-                    {
-                        if (line.StartsWith("out_time_us=")) { double us; Double.TryParse(line.Substring(12), NumberStyles.Float, CultureInfo.InvariantCulture, out us); double pc = duration > 0 ? Math.Min(100, Math.Max(0, us / 1000000 / duration * 100)) : -1; output(new EngineEvent { Kind = "encoding", Percent = pc, Text = what + (pc >= 0 ? " · " + pc.ToString("0") + "%" : "") }); }
-                        else if (!line.Contains("=")) { if (errors.Count < 20) errors.Add(line); output(new EngineEvent { Kind = "log", Text = line }); }
-                    }
-                }, token).ConfigureAwait(false);
-                if (code != 0 || !File.Exists(partial) || new FileInfo(partial).Length == 0) throw new Exception("Making the MP4 playable failed. " + String.Join(" ", errors.Take(4)));
-                token.ThrowIfCancellationRequested();
-                File.Delete(file); File.Move(partial, file);
-                return file;
+                string error = await Encode(CompatibilityArguments(file, partial, codecs[0], codecs[1], video, encoder), partial, duration, what, output, token).ConfigureAwait(false);
+                if (error != null && encoder != Cpu)
+                {
+                    what = "Converting " + codecs[0].ToUpperInvariant() + " to H.264"; output(new EngineEvent { Kind = "log", Text = "The graphics card couldn't do it, so the processor takes over: " + error });
+                    error = await Encode(CompatibilityArguments(file, partial, codecs[0], codecs[1], video, Cpu), partial, duration, what, output, token).ConfigureAwait(false);
+                }
+                // The download itself is fine, so a failed conversion must not throw it away.
+                if (error != null) { output(new EngineEvent { Kind = "log", Text = "Kept the original video. The conversion failed: " + error }); return file; }
+                File.Delete(file); File.Move(partial, file); return file;
             }
             finally { if (File.Exists(partial)) { try { File.Delete(partial); } catch { } } }
         }
@@ -754,23 +891,18 @@ namespace Siphon
             string ext = Extensions[o.Format]; string final = Path.Combine(o.Folder, stem + " [" + ProfileTag(o) + "]." + ext);
             if (File.Exists(final)) return final;
             string partial = final + ".converting." + ext;
-            var probe = new StringBuilder(); object gate = new object();
-            int probeCode = await RunTool("ffprobe.exe", new List<string> { "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", source }, line => { lock (gate) probe.AppendLine(line); }, token).ConfigureAwait(false);
-            double duration; if (probeCode != 0 || !Double.TryParse(probe.ToString().Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out duration)) duration = 0;
+            double duration = await ProbeDuration(source, token).ConfigureAwait(false);
             string[] codecs = o.Format == WEBM ? await ProbeCodecs(source, token).ConfigureAwait(false) : new string[2];
             output(new EngineEvent { Kind = "phase", Text = "Encoding " + Formats[o.Format] + " · " + Profiles[o.Format][o.Profile], Percent = -1 });
-            var errors = new List<string>();
+            string label = "Encoding " + Formats[o.Format];
+            var cpuArgs = ConversionArguments(source, partial, o, codecs[0], codecs[1], Cpu); string encoder = cpuArgs.Contains(Cpu) ? await BestEncoder().ConfigureAwait(false) : Cpu;
+            var args = ConversionArguments(source, partial, o, codecs[0], codecs[1], encoder);
             try
             {
-                int code = await RunTool("ffmpeg.exe", ConversionArguments(source, partial, o, codecs[0], codecs[1]), delegate(string line) {
-                    lock (gate)
-                    {
-                        if (line.StartsWith("out_time_us=")) { double us; Double.TryParse(line.Substring(12), NumberStyles.Float, CultureInfo.InvariantCulture, out us); double pc = duration > 0 ? Math.Min(100, Math.Max(0, us / 1000000 / duration * 100)) : -1; output(new EngineEvent { Kind = "encoding", Percent = pc, Text = "Encoding " + Formats[o.Format] + (pc >= 0 ? " · " + pc.ToString("0") + "%" : "") }); }
-                        else if (!line.Contains("=")) { if (errors.Count < 20) errors.Add(line); output(new EngineEvent { Kind = "log", Text = line }); }
-                    }
-                }, token).ConfigureAwait(false);
-                if (code != 0 || !File.Exists(partial) || new FileInfo(partial).Length == 0) throw new Exception("Conversion failed. " + String.Join(" ", errors.Take(4)));
-                token.ThrowIfCancellationRequested(); File.Move(partial, final);
+                string error = await Encode(args, partial, duration, label, output, token).ConfigureAwait(false);
+                if (error != null && args.Contains(encoder) && encoder != Cpu) { output(new EngineEvent { Kind = "log", Text = "The graphics card couldn't do it, so the processor takes over: " + error }); error = await Encode(cpuArgs, partial, duration, label, output, token).ConfigureAwait(false); }
+                if (error != null) throw new Exception("Conversion failed. " + error);
+                File.Move(partial, final);
                 try { File.Delete(source); } catch { }
                 return final;
             }
@@ -792,18 +924,29 @@ namespace Siphon
                 catch (WebFailure ex) { throw new Exception(Friendly(ex.Message, url, o.Cookies)); }
             }
             string source = o.Info != null && o.Info.Direct ? o.Info.DirectUrl : o.Info != null && !String.IsNullOrEmpty(o.Info.SourceUrl) ? o.Info.SourceUrl : url;
-            string file = null; var errors = new List<string>(); object gate = new object();
-            int code = await Run(Arguments(source, o), delegate(string line) {
+            string file = null, saved = null; int code; var errors = new List<string>(); object gate = new object();
+            Action<string> read = delegate(string line) {
                 lock (gate)
                 {
                     EngineEvent ev; try { ev = Parse(line); } catch { ev = new EngineEvent { Kind = "log", Text = line }; }
                     if (ev.Kind == "file") file = ev.Text; if (line.StartsWith("ERROR:")) errors.Add(line.Substring(6).Trim()); output(ev);
                 }
-            }, token).ConfigureAwait(false);
+            };
+            try
+            {
+                if (CanReuse(o, DateTime.UtcNow))
+                {
+                    try { string dir = Path.Combine(AppPaths.Data, "cache"); Directory.CreateDirectory(dir); saved = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".info.json"); File.WriteAllText(saved, o.Info.EngineJson, new UTF8Encoding(false)); }
+                    catch (Exception) { saved = null; }
+                }
+                code = await Run(Arguments(source, o, saved), read, token).ConfigureAwait(false);
+                if (saved != null && (String.IsNullOrEmpty(file) || !File.Exists(file))) { errors.Clear(); code = await Run(Arguments(source, o), read, token).ConfigureAwait(false); }
+            }
+            finally { if (saved != null) { try { File.Delete(saved); } catch { } } }
             if (code != 0 && (String.IsNullOrEmpty(file) || !File.Exists(file))) throw new Exception(Friendly(errors.Count > 0 ? String.Join(" ", errors.Take(2)) : "Download failed (exit " + code + ").", url, o.Cookies));
             if (String.IsNullOrEmpty(file) || !File.Exists(file)) throw new Exception("The engine did not return a finished file. Open Activity for details.");
             if (NeedsConversion(o)) return await Convert(file, o, output, token).ConfigureAwait(false);
-            if (o.Format == MP4 && o.Profile == 0 && file.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)) return await MakePlayable(file, output, token).ConfigureAwait(false);
+            if (o.Format == MP4 && o.Profile == 0 && file.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)) return await FinishMp4(file, o.ConvertVideo, output, token).ConfigureAwait(false);
             return file;
         }
     }

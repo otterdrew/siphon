@@ -53,16 +53,42 @@ namespace Siphon
             var tweet = Engine.ParseMedia("{\"_type\":\"playlist\",\"extractor\":\"twitter\",\"extractor_key\":\"Twitter\",\"title\":\"post\",\"playlist_count\":2,\"entries\":[{\"vcodec\":\"avc1\",\"height\":720}]}", "https://x.com/a/status/1");
             check(tweet.Kind == "Video" && tweet.Count == 2 && tweet.Platform == "X", "Multi-video post accepted");
             rejected = false; try { Engine.ParseMedia("{\"_type\":\"playlist\",\"extractor_key\":\"YoutubeTab\",\"playlist_count\":200,\"entries\":[{}]}", "https://youtube.com/playlist?list=x"); } catch { rejected = true; } check(rejected, "Reject whole playlists");
-            // MP4 "Original" must play everywhere: prefer H.264 + AAC, then convert only what still won't play.
+            // MP4 "Original": prefer H.264 + AAC, leave VP9 / AV1 as they are, and convert video only when the user asked (or for short H.265 clips).
             check(Engine.Arguments("https://example.org/v", new DownloadOptions { Folder = "C:\\x", Format = Engine.MP4 }).Contains("res,fps,vcodec:h264,acodec:aac"), "MP4 prefers H.264 + AAC");
             check(!Engine.Arguments("https://example.org/v", new DownloadOptions { Folder = "C:\\x", Format = Engine.MKV }).Contains("--format-sort"), "MKV keeps the site's own original");
-            check(Engine.CompatibilityArguments("a.mp4", "b.mp4", "h264", "aac") == null && Engine.CompatibilityArguments("a.mp4", "b.mp4", "h264", "none") == null && Engine.CompatibilityArguments("a.mp4", "b.mp4", null, null) == null, "Playable MP4 is left alone");
-            var hevc = Engine.CompatibilityArguments("a.mp4", "b.mp4", "hevc", "aac");
-            check(hevc != null && hevc.Contains("libx264") && hevc[hevc.IndexOf("-c:a") + 1] == "copy", "H.265 video becomes H.264, AAC kept");
-            var av1 = Engine.CompatibilityArguments("a.mp4", "b.mp4", "av1", "opus");
-            check(av1 != null && av1.Contains("libx264") && av1[av1.IndexOf("-c:a") + 1] == "aac" && av1[av1.Count - 1] == "b.mp4", "AV1 + Opus becomes H.264 + AAC");
-            var opus = Engine.CompatibilityArguments("a.mp4", "b.mp4", "h264", "opus");
+            check(!Engine.ShouldConvertVideo("vp9", 30, false) && !Engine.ShouldConvertVideo("av1", 5000, false) && !Engine.ShouldConvertVideo("hevc", 5000, false), "Nothing slow happens by default");
+            check(Engine.ShouldConvertVideo("vp9", 5000, true) && Engine.ShouldConvertVideo("av1", 30, true) && Engine.ShouldConvertVideo("hevc", 5000, true), "The setting converts everything that isn't H.264");
+            check(Engine.ShouldConvertVideo("hevc", 36, false) && !Engine.ShouldConvertVideo("hevc", 0, false), "Short H.265 clips still become playable");
+            check(!Engine.ShouldConvertVideo("h264", 30, true) && !Engine.ShouldConvertVideo("none", 30, true) && !Engine.ShouldConvertVideo(null, 30, true), "H.264 is never re-encoded");
+            check(Engine.CompatibilityArguments("a.mp4", "b.mp4", "vp9", "aac", false, "libx264") == null && Engine.CompatibilityArguments("a.mp4", "b.mp4", null, null, true, "libx264") == null, "Nothing to do returns null");
+            var hevc = Engine.CompatibilityArguments("a.mp4", "b.mp4", "hevc", "aac", true, "libx264");
+            check(hevc != null && hevc.Contains("libx264") && hevc[hevc.IndexOf("-c:a") + 1] == "copy" && !hevc.Contains("-threads"), "H.265 video becomes H.264 on every core, AAC kept");
+            var gpu = Engine.CompatibilityArguments("a.mp4", "b.mp4", "av1", "opus", true, "h264_nvenc");
+            check(gpu != null && gpu.Contains("h264_nvenc") && gpu[gpu.IndexOf("-c:a") + 1] == "aac" && gpu[gpu.Count - 1] == "b.mp4", "AV1 + Opus becomes H.264 + AAC on the graphics card");
+            var opus = Engine.CompatibilityArguments("a.mp4", "b.mp4", "vp9", "opus", false, "libx264");
             check(opus != null && opus[opus.IndexOf("-c:v") + 1] == "copy" && opus.Contains("aac"), "Opus audio alone is converted");
+            check(Engine.ConversionArguments("a", "b", new DownloadOptions { Format = Engine.MP4, Profile = 1 }, null, null, "h264_nvenc").Contains("h264_nvenc") && Engine.ConversionArguments("a", "b", new DownloadOptions { Format = Engine.MP4, Profile = 3 }, null, null, "h264_nvenc").Contains("libx264"), "Small-file presets stay on the processor, which compresses better");
+            // Reusing what was already read about a link
+            var known = new MediaInfo { Kind = "Video", EngineJson = "{\"_type\": \"video\"}", ReadAt = DateTime.UtcNow }; var reuse = new DownloadOptions { Format = Engine.MP4, Info = known };
+            check(Engine.CanReuse(reuse, DateTime.UtcNow) && !Engine.CanReuse(reuse, DateTime.UtcNow.AddMinutes(21)), "Fresh link information is reused");
+            check(!Engine.CanReuse(new DownloadOptions { Format = Engine.MP4, Info = known, Subtitles = true }, DateTime.UtcNow) && !Engine.CanReuse(new DownloadOptions { Format = Engine.MP4, Info = known, Cookies = 1 }, DateTime.UtcNow) && !Engine.CanReuse(new DownloadOptions { Format = Engine.MP4, Info = new MediaInfo { Count = 3, EngineJson = "{}", ReadAt = DateTime.UtcNow } }, DateTime.UtcNow), "Subtitles, another login or several videos read the link again");
+            var fromFile = Engine.Arguments("https://example.org/v", new DownloadOptions { Folder = "C:\\x", Format = Engine.MP4 }, "C:\\i.json"); check(fromFile[fromFile.Count - 2] == "--load-info-json" && !fromFile.Contains("https://example.org/v"), "Saved link information argument");
+            check(fromFile[fromFile.IndexOf("--concurrent-fragments") + 1] == "8", "Eight connections");
+            var split = Engine.SplitRanges(100, 6); check(split.Length == 6 && split[0][0] == 0 && split[5][1] == 99 && Enumerable.Range(1, 5).All(i => split[i][0] == split[i - 1][1] + 1), "File parts cover every byte once");
+            // Updates
+            check(AppUpdate.IsNewer("1.1.0", "1.0.3") && AppUpdate.IsNewer("v1.10", "1.9.9") && !AppUpdate.IsNewer("1.1.0", "1.1.0") && !AppUpdate.IsNewer("1.0.9", "1.1.0") && !AppUpdate.IsNewer("junk", "1.0"), "Version comparison");
+            string asset = "{\"tag_name\":\"v2.0.0\",\"html_url\":\"https://github.com/otterdrew/siphon/releases/tag/v2.0.0\",\"assets\":[{\"name\":\"Siphon.exe\",\"size\":5,\"digest\":\"sha256:AB\",\"browser_download_url\":\"URL\"}]}";
+            var good = AppUpdate.Parse(asset.Replace("URL", "https://github.com/otterdrew/siphon/releases/download/v2.0.0/Siphon.exe")); check(good.Version == "2.0.0" && good.CanInstall && good.ExeHash == "ab", "Reads the release");
+            check(!AppUpdate.Parse(asset.Replace("URL", "https://example.org/Siphon.exe")).CanInstall && !AppUpdate.Parse(asset.Replace("URL", "https://github.com/otterdrew/siphon/releases/download/v2.0.0/Siphon.exe").Replace("sha256:AB", "")).CanInstall, "Never installs a file from elsewhere or without a checksum");
+            string box = Path.Combine(Path.GetTempPath(), "siphon-swap-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(box);
+            try
+            {
+                string exe = Path.Combine(box, "S.exe"); File.WriteAllText(exe, "old"); File.WriteAllText(exe + ".new", "new"); AppUpdate.Swap(exe, exe + ".new");
+                check(File.ReadAllText(exe) == "new" && File.ReadAllText(exe + ".old") == "old", "Swap keeps the old version until restart");
+                rejected = false; try { AppUpdate.Swap(exe, exe + ".missing"); } catch { rejected = true; } check(rejected && File.ReadAllText(exe) == "new", "A failed swap puts the program back");
+                check(AppUpdate.Hash(exe) == "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437", "SHA-256");
+            }
+            finally { Directory.Delete(box, true); }
             check(Engine.Resolve(new DownloadOptions { Format = Engine.Auto }, new MediaInfo { Kind = "Unknown" }).Format == Engine.MP4, "Unknown media falls back to MP4");
             var direct = Engine.Resolve(new DownloadOptions { Format = Engine.Auto }, new MediaInfo { Kind = "Image", Direct = true, DirectUrl = "https://cdn.discordapp.com/attachments/1/2/a.png" });
             check(Engine.SavesDirectly(direct) && Engine.OutputLabel(direct) == "Original file", "Direct images save untouched");
@@ -89,7 +115,7 @@ namespace Siphon
             check(Engine.AlternateUrl("https://vimeo.com/76979871") == "https://player.vimeo.com/video/76979871" && Engine.AlternateUrl("https://vimeo.com/123456/abcdef1234") == "https://player.vimeo.com/video/123456?h=abcdef1234" && Engine.AlternateUrl("https://www.youtube.com/watch?v=x") == null, "Vimeo player fallback address");
             check(Engine.Friendly("HTTP Error 412: Precondition Failed", "https://www.bilibili.com/video/x", 0).Contains("blocking downloads from your connection"), "Blocked-connection hint");
             Engine.CheckTools(); passed++;
-            File.WriteAllText(report, new JavaScriptSerializer().Serialize(new { passed = passed, failed = 0, version = "1.0" }));
+            File.WriteAllText(report, new JavaScriptSerializer().Serialize(new { passed = passed, failed = 0, version = AppUpdate.Current }));
         }
     }
 }

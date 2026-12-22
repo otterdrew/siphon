@@ -27,8 +27,8 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("Siphon")]
 [assembly: AssemblyDescription("Grab video, audio, images and files from almost any link")]
-[assembly: AssemblyVersion("1.0.3.0")]
-[assembly: AssemblyFileVersion("1.0.3.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace Siphon
 {
@@ -89,7 +89,7 @@ namespace Siphon
         QueueItem currentItem;
         readonly TextBlock status, statusSub, profileHint, placeholder, hint;
         readonly ProgressBar progress, cardProgress;
-        readonly CheckBox subtitles, thumbnail, motion, openWhenDone, automaticFormat;
+        readonly CheckBox subtitles, thumbnail, motion, openWhenDone, automaticFormat, convertVideo, updateCheck;
         readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         readonly Dictionary<string, Task<MediaInfo>> detections = new Dictionary<string, Task<MediaInfo>>();
         readonly SemaphoreSlim detectionSlots = new SemaphoreSlim(2);
@@ -115,12 +115,12 @@ namespace Siphon
             quality = Find<ComboBox>("Quality"); format = Find<ComboBox>("Format"); profile = Find<ComboBox>("Profile"); cookies = Find<ComboBox>("Cookies");
             status = Find<TextBlock>("Status"); statusSub = Find<TextBlock>("StatusSub"); profileHint = Find<TextBlock>("ProfileHint"); placeholder = Find<TextBlock>("Placeholder"); hint = Find<TextBlock>("DetectionHint");
             progress = Find<ProgressBar>("Progress"); cardProgress = Find<ProgressBar>("CardProgress");
-            subtitles = Find<CheckBox>("Subtitles"); thumbnail = Find<CheckBox>("Thumbnail"); motion = Find<CheckBox>("Motion"); openWhenDone = Find<CheckBox>("OpenWhenDone"); automaticFormat = Find<CheckBox>("AutomaticFormat");
+            subtitles = Find<CheckBox>("Subtitles"); thumbnail = Find<CheckBox>("Thumbnail"); motion = Find<CheckBox>("Motion"); openWhenDone = Find<CheckBox>("OpenWhenDone"); automaticFormat = Find<CheckBox>("AutomaticFormat"); convertVideo = Find<CheckBox>("ConvertVideo"); updateCheck = Find<CheckBox>("UpdateCheck");
             start = Find<Button>("Retry"); stop = Find<Button>("Stop");
             quality.ItemsSource = Engine.QualityNames; format.ItemsSource = Engine.Formats; cookies.ItemsSource = Engine.CookieSources;
             var prefs = AppPaths.Load(); folder.Text = prefs.Folder; quality.SelectedIndex = prefs.Quality; format.SelectedIndex = prefs.Format; cookies.SelectedIndex = prefs.Cookies;
             SetProfiles(prefs.Profile); subtitles.IsChecked = prefs.Subtitles; thumbnail.IsChecked = prefs.Thumbnail; motion.IsChecked = prefs.ReduceMotion;
-            openWhenDone.IsChecked = prefs.OpenFolderWhenDone; automaticFormat.IsChecked = prefs.AutomaticFormat;
+            openWhenDone.IsChecked = prefs.OpenFolderWhenDone; automaticFormat.IsChecked = prefs.AutomaticFormat; convertVideo.IsChecked = prefs.ConvertVideo; updateCheck.IsChecked = !prefs.UpdateCheckOff;
             Hook(); initializing = false; RefreshSettings(); UpdateFolderChip();
             // Rounded, shadowed frame. Maximized windows drop the margin, corners and shadow.
             var shell = Find<Grid>("Shell"); var frameShadow = Find<Border>("FrameShadow"); var frameEdge = Find<Border>("FrameEdge");
@@ -137,7 +137,7 @@ namespace Siphon
                 Window.Dispatcher.BeginInvoke(new Action(delegate { MoveNavHighlight(Find<Button>("NavDownload"), false); }), DispatcherPriority.ContextIdle);
                 try { Engine.CheckTools(); Entrance(); }
                 catch (OperationCanceledException) { } catch (Exception ex) { SetStatus(ex.Message); }
-                if (!testMode) links.Focus();
+                if (!testMode) { links.Focus(); Background(); }
             };
             Window.Closing += OnClosing;
         }
@@ -163,6 +163,9 @@ namespace Siphon
             On("NavSettings", delegate { SetSettings(!settingsOpen); });
             On("Supported", delegate { Process.Start(new ProcessStartInfo("https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md") { UseShellExecute = true }); });
             On("Update", async delegate { await UpdateEngine(); });
+            On("CheckSiphon", async delegate { SetStatus("Checking for a new Siphon…"); if (!await CheckForUpdate(true)) SetStatus("Siphon " + AppUpdate.Current + " is the newest version."); });
+            On("UpdateNow", async delegate { await InstallUpdate(); });
+            On("UpdateLater", delegate { if (newVersion != null) { var s = AppUpdate.Load(); s.Skipped = newVersion.Version; AppUpdate.Save(s); } Fade(Find<Border>("UpdateBanner"), false, 180); });
             On("Minimize", delegate { Window.WindowState = WindowState.Minimized; });
             On("Maximize", delegate { Window.WindowState = Window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; });
             On("Close", delegate { Window.Close(); });
@@ -173,6 +176,7 @@ namespace Siphon
             profile.SelectionChanged += delegate { RefreshSettings(); };
             cookies.SelectionChanged += delegate { if (!initializing) { detections.Clear(); Save(); } };
             motion.Checked += delegate { if (!initializing) ConfigureMotion(); }; motion.Unchecked += delegate { if (!initializing) ConfigureMotion(); };
+            foreach (var box in new [] { convertVideo, updateCheck }) { box.Checked += delegate { if (!initializing) Save(); }; box.Unchecked += delegate { if (!initializing) Save(); }; }
             Window.PreviewKeyDown += async delegate(object sender, KeyEventArgs e) {
                 bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
                 if (e.Key == Key.Enter && ctrl) { e.Handled = true; await StartQueue(); }
@@ -507,16 +511,16 @@ namespace Siphon
         {
             if (String.IsNullOrWhiteSpace(folder.Text)) throw new Exception("Choose a download folder first."); string path = Path.GetFullPath(folder.Text.Trim()); Directory.CreateDirectory(path);
             string probe = Path.Combine(path, ".siphon-write-" + Guid.NewGuid().ToString("N")); using (File.Create(probe)) { } File.Delete(probe);
-            return new DownloadOptions { Folder = path, Quality = quality.SelectedIndex, Format = format.SelectedIndex, Profile = profile.SelectedIndex, Cookies = CookieChoice, Subtitles = subtitles.IsChecked == true, Thumbnail = thumbnail.IsChecked == true };
+            return new DownloadOptions { Folder = path, Quality = quality.SelectedIndex, Format = format.SelectedIndex, Profile = profile.SelectedIndex, Cookies = CookieChoice, Subtitles = subtitles.IsChecked == true, Thumbnail = thumbnail.IsChecked == true, ConvertVideo = convertVideo.IsChecked == true };
         }
         void Save()
         {
-            if (!noSave) AppPaths.Save(new Preferences { Version = 5, Folder = folder.Text, Quality = quality.SelectedIndex, Format = format.SelectedIndex, Profile = profile.SelectedIndex, Cookies = CookieChoice, Subtitles = subtitles.IsChecked == true, Thumbnail = thumbnail.IsChecked == true, ReduceMotion = motion.IsChecked == true, OpenFolderWhenDone = openWhenDone.IsChecked == true, AutomaticFormat = automaticFormat.IsChecked == true });
+            if (!noSave) AppPaths.Save(new Preferences { Version = 5, Folder = folder.Text, Quality = quality.SelectedIndex, Format = format.SelectedIndex, Profile = profile.SelectedIndex, Cookies = CookieChoice, Subtitles = subtitles.IsChecked == true, Thumbnail = thumbnail.IsChecked == true, ReduceMotion = motion.IsChecked == true, OpenFolderWhenDone = openWhenDone.IsChecked == true, AutomaticFormat = automaticFormat.IsChecked == true, ConvertVideo = convertVideo.IsChecked == true, UpdateCheckOff = updateCheck.IsChecked != true });
         }
         void SetBusy(bool value)
         {
             busy = value; start.IsEnabled = !value; stop.IsEnabled = value; links.IsEnabled = !value; Find<Button>("Go").IsEnabled = !value; Find<Button>("PasteChip").IsEnabled = !value;
-            foreach (string name in new [] { "AutomaticFormat", "Format", "Profile", "Folder", "Browse", "FolderChip", "Subtitles", "Thumbnail", "Update", "Cookies" }) { var element = Find<UIElement>(name); if (element != null) element.IsEnabled = !value; }
+            foreach (string name in new [] { "AutomaticFormat", "Format", "Profile", "Folder", "Browse", "FolderChip", "Subtitles", "Thumbnail", "Update", "Cookies", "ConvertVideo", "UpdateNow" }) { var element = Find<UIElement>(name); if (element != null) element.IsEnabled = !value; }
             stop.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
             RefreshSettings(); if (!value) { progress.IsIndeterminate = cardProgress.IsIndeterminate = false; } RefreshQueue(); ConfigureMotion();
             if (value) SetReady("WORKING", "#A39BFF");
@@ -532,6 +536,7 @@ namespace Siphon
         public async Task StartQueue()
         {
             if (busy) return;
+            if (!engineRefresh.IsCompleted) { SetStatus("Finishing an engine update first…"); await engineRefresh; if (busy) return; }
             if (!String.IsNullOrWhiteSpace(links.Text)) { AddLinks(); if (!String.IsNullOrWhiteSpace(links.Text)) return; }
             QueueItem[] pending = items.Where(i => i.State != "Saved").ToArray(); if (pending.Length == 0) { SetStatus("Paste a new link to begin."); return; }
             DownloadOptions options;
@@ -585,6 +590,58 @@ namespace Siphon
         }
         public static bool ShouldOpenFolder(bool enabled, int saved, bool canceled) { return enabled && saved > 0 && !canceled; }
         void OpenCompletedFolder(string path) { if (noSave) { Log("OPEN_FILE: " + path); return; } try { FileLocation.Show(path); } catch (Exception ex) { SetStatus("Saved, but could not show the file: " + ex.Message); Log(ex.Message); } }
+        // ---------- Updates ----------
+        NewVersion newVersion; Task engineRefresh = Task.FromResult(0);
+        /// <summary>Quiet start-up work: remove the old version after an update, look for a new Siphon, and keep the download engine fresh (sites change often).</summary>
+        async void Background()
+        {
+            try
+            {
+                await AppUpdate.CleanUp(Assembly.GetExecutingAssembly().Location); await Task.Delay(1500, lifetime.Token);
+                var state = AppUpdate.Load();
+                if (updateCheck.IsChecked == true && DateTime.UtcNow - state.Checked > TimeSpan.FromHours(12)) await CheckForUpdate(false);
+                await Task.Delay(4000, lifetime.Token); state = AppUpdate.Load();
+                if (!busy && DateTime.UtcNow - state.EngineChecked > TimeSpan.FromDays(3))
+                {
+                    state.EngineChecked = DateTime.UtcNow; AppUpdate.Save(state);
+                    engineRefresh = RefreshEngine(); await engineRefresh;
+                }
+            }
+            catch (Exception) { }
+        }
+        async Task RefreshEngine() { try { using (var limit = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token)) { limit.CancelAfter(90000); await Engine.Run(new List<string> { "--ignore-config", "--update" }, line => { }, limit.Token); } } catch (Exception) { } }
+        async Task<bool> CheckForUpdate(bool asked)
+        {
+            try
+            {
+                var found = await AppUpdate.Check(lifetime.Token); var state = AppUpdate.Load(); state.Checked = DateTime.UtcNow; AppUpdate.Save(state);
+                if (found == null || !AppUpdate.IsNewer(found.Version, AppUpdate.Current)) return false;
+                if (!asked && state.Skipped == found.Version) return true;
+                ShowUpdate(found); if (asked) { SetStatus("Siphon " + found.Version + " is out."); Find<ScrollViewer>("MainScroll").ScrollToTop(); } return true;
+            }
+            catch (OperationCanceledException) { return true; }
+            catch (Exception ex) { if (asked) SetStatus("Couldn't check for updates. " + ex.Message); return asked; }
+        }
+        void ShowUpdate(NewVersion found)
+        {
+            newVersion = found; Find<TextBlock>("UpdateTitle").Text = "Siphon " + found.Version + " is out"; Find<TextBlock>("UpdateText").Text = "You have " + AppUpdate.Current + ". Takes a few seconds; your settings stay.";
+            Fade(Find<Border>("UpdateBanner"), true, 260);
+        }
+        async Task InstallUpdate()
+        {
+            if (newVersion == null || busy) return; var button = Find<Button>("UpdateNow"); var text = Find<TextBlock>("UpdateText");
+            if (!newVersion.CanInstall) { Process.Start(new ProcessStartInfo(newVersion.Page) { UseShellExecute = true }); return; }
+            button.IsEnabled = false; string exe = Assembly.GetExecutingAssembly().Location;
+            try
+            {
+                await AppUpdate.Install(newVersion, exe, pc => Ui(delegate { text.Text = "Downloading… " + pc.ToString("0") + "%"; }), lifetime.Token);
+                text.Text = "Restarting…"; try { Save(); } catch { }
+                Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = AppPaths.Root }); Window.Close();
+            }
+            catch (OperationCanceledException) { }
+            catch (UnauthorizedAccessException) { text.Text = "Siphon can't write to its own folder. The download page is open instead."; Process.Start(new ProcessStartInfo(newVersion.Page) { UseShellExecute = true }); button.IsEnabled = true; }
+            catch (Exception ex) { text.Text = ex.Message; button.IsEnabled = true; }
+        }
         async Task UpdateEngine()
         {
             if (busy) return; try { Engine.CheckTools(); NewLog(); } catch (Exception ex) { SetStatus(ex.Message); return; }
@@ -621,14 +678,14 @@ namespace Siphon
             if (sampleTitle != null)
             {
                 var item = new QueueItem { Url = "https://example.org/preview", Title = sampleTitle, State = "Downloading", Detail = "YouTube · Video · 64%  ·  8.2 MB/s  ·  00:00:03 left" };
-                items.Add(item); DisplayItem(item); SetDetected("YouTube · Video → MP4"); SetStateLook("Downloading"); AnimateProgress(64); SetStatus("Downloading"); statusSub.Text = "YouTube · Video → MP4 · Original / plays everywhere";
+                items.Add(item); DisplayItem(item); SetDetected("YouTube · Video → MP4"); SetStateLook("Downloading"); AnimateProgress(64); SetStatus("Downloading"); statusSub.Text = "YouTube · Video → MP4 · Original / fastest";
                 await Task.Delay(900);
             }
             Window.UpdateLayout(); Capture(path);
         }
         public async Task SettingsPreview(string path)
         {
-            Entrance(); await Task.Delay(900); SetSettings(true); await Task.Delay(700); Find<ScrollViewer>("MainScroll").ScrollToVerticalOffset(330); await Task.Delay(300); Window.UpdateLayout(); Capture(path);
+            Entrance(); ShowUpdate(new NewVersion { Version = "9.9.9" }); await Task.Delay(900); Window.UpdateLayout(); Capture(path + ".banner.png"); SetSettings(true); await Task.Delay(700); Find<ScrollViewer>("MainScroll").ScrollToVerticalOffset(330); await Task.Delay(300); Window.UpdateLayout(); Capture(path);
         }
         public void Capture(string path)
         {
@@ -697,7 +754,7 @@ namespace Siphon
                 }
                 if (args.Length > 0 && args[0] == "--download-test")
                 {
-                    var o = new DownloadOptions { Folder = Path.GetFullPath(args[2]), Quality = Int32.Parse(args[3]), Format = Int32.Parse(args[4]), Profile = Int32.Parse(args[5]) }; var lines = new List<string>();
+                    var o = new DownloadOptions { Folder = Path.GetFullPath(args[2]), Quality = Int32.Parse(args[3]), Format = Int32.Parse(args[4]), Profile = Int32.Parse(args[5]), ConvertVideo = args.Length > 7 && args[7] == "convert" }; var lines = new List<string>();
                     try { string result = Engine.Download(args[1], o, ev => { lock (lines) lines.Add(ev.Kind + ": " + ev.Text); }, CancellationToken.None).GetAwaiter().GetResult(); lines.Add("RESULT: " + result); }
                     catch (Exception ex) { lines.Add("ERROR: " + ex.Message); }
                     finally { File.WriteAllLines(args[6], lines, Encoding.UTF8); } return 0;

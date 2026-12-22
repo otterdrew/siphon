@@ -13,6 +13,7 @@ android/.kotlin/
 android/app/build/
 *.apk
 Siphon.exe
+SiphonDev.exe
 test-error.txt
 selftest.json
 

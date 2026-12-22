@@ -8,6 +8,8 @@ import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
@@ -19,12 +21,15 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.net.URLDecoder
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 import kotlin.math.max
 import kotlin.math.min
@@ -45,6 +50,8 @@ data class MediaInfo(
     /** Address the engine should use when it differs from the pasted link (a Vimeo player link). */
     val sourceUrl: String? = null,
     val size: Long = -1,
+    /** What the engine said about this link, so the download doesn't have to read the page a second time. */
+    val engineJson: String? = null,
 ) {
     val label: String get() = "$platform · $kind" + if (count > 1) " ×$count" else ""
 }
@@ -86,7 +93,7 @@ object Engine {
 
     fun describe(format: Int): String = when (format) {
         AUTO -> "Audio is saved as MP3, video as MP4, and images or files exactly as they are."
-        MP4 -> "Keeps the original video and audio streams in an MP4. No re-encoding, plays in Gallery."
+        MP4 -> "The site's best video as is, in an MP4. Never re-encoded, so it's fast. 1440p and 4K are usually VP9."
         MKV -> "Original streams in MKV. Never re-encoded; some players need VLC."
         WEBM -> "Original VP9/AV1 and Opus streams in WebM when the site has them; otherwise saved as MKV. Never re-encoded."
         MOV -> "Original H.264 and AAC streams in a QuickTime .mov, for iPhone and Mac editing apps. Never re-encoded."
@@ -338,6 +345,13 @@ object Engine {
             val total = c.contentLengthLong; var done = 0L; var lastBytes = 0L; var lastTick = System.currentTimeMillis()
             output(EngineEvent.Title(target.name))
             try {
+                if (total >= SPLIT_FROM && c.getHeaderField("Accept-Ranges")?.contains("bytes", true) == true && c.contentEncoding.isNullOrEmpty()) {
+                    if (fetchInParts(c.url.toString(), part, total, output)) {
+                        if (!part.renameTo(target)) throw SiphonException("Couldn't save the file.")
+                        output(progressEvent(total.toDouble(), total.toDouble(), 0.0, 0.0)); return@withContext target
+                    }
+                    lastTick = System.currentTimeMillis()
+                }
                 c.inputStream.use { input -> FileOutputStream(part).use { out ->
                     val buf = ByteArray(1 shl 16)
                     while (true) {
@@ -359,6 +373,41 @@ object Engine {
             } finally { if (part.exists()) part.delete() }
         } finally { c.disconnect() }
     }
+
+    /** Big plain files are fetched in several parts at once, because many hosts limit the speed of each connection. */
+    private const val SPLIT_FROM = 12L shl 20
+    private const val PARTS = 5
+
+    fun splitRanges(total: Long, parts: Int): List<LongRange> { val size = total / parts; return (0 until parts).map { it * size..(if (it == parts - 1) total - 1 else (it + 1) * size - 1) } }
+
+    private suspend fun fetchInParts(url: String, part: File, total: Long, output: (EngineEvent) -> Unit): Boolean = try {
+        coroutineScope {
+            RandomAccessFile(part, "rw").use { it.setLength(total) }
+            val done = AtomicLong(); val lastTick = AtomicLong(System.currentTimeMillis()); val lastBytes = AtomicLong()
+            splitRanges(total, PARTS).map { range -> async(Dispatchers.IO) {
+                val c = URL(url).openConnection() as HttpURLConnection
+                try {
+                    c.connectTimeout = 30000; c.readTimeout = 60000
+                    c.setRequestProperty("User-Agent", BROWSER_AGENT); c.setRequestProperty("Accept-Encoding", "identity"); c.setRequestProperty("Range", "bytes=${range.first}-${range.last}")
+                    if (c.responseCode != 206 || c.getHeaderField("Content-Range")?.startsWith("bytes ${range.first}-") != true) throw IOException("The server ignored the range.")
+                    RandomAccessFile(part, "rw").use { out -> c.inputStream.use { input ->
+                        out.seek(range.first); var left = range.last - range.first + 1; val buf = ByteArray(1 shl 16)
+                        while (left > 0) {
+                            ensureActive()
+                            val n = input.read(buf, 0, min(buf.size.toLong(), left).toInt()); if (n <= 0) throw IOException("The connection closed early.")
+                            out.write(buf, 0, n); left -= n; val all = done.addAndGet(n.toLong())
+                            val now = System.currentTimeMillis(); val then = lastTick.get()
+                            if (now - then >= 300 && lastTick.compareAndSet(then, now)) {
+                                val speed = (all - lastBytes.getAndSet(all)) * 1000.0 / (now - then)
+                                output(progressEvent(all.toDouble(), total.toDouble(), speed, if (speed > 0) (total - all) / speed else 0.0))
+                            }
+                        }
+                    } }
+                } finally { c.disconnect() }
+            } }.awaitAll()
+            done.get() == total
+        }
+    } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
 
     private fun attr(tag: String, name: String): String? {
         val m = Regex("\\b$name\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", RegexOption.IGNORE_CASE).find(tag) ?: return null
@@ -448,9 +497,9 @@ object Engine {
     var cacheDir: File? = null
 
     /** Runs yt-dlp; cancelling the coroutine kills the process. */
-    suspend fun run(args: List<String>, url: String, onLine: (String) -> Unit = {}): String = coroutineScope {
+    suspend fun run(args: List<String>, url: String?, onLine: (String) -> Unit = {}): String = coroutineScope {
         val id = "siphon-${seq.incrementAndGet()}"
-        val req = YoutubeDLRequest(url)
+        val req = if (url == null) YoutubeDLRequest(emptyList<String>()) else YoutubeDLRequest(url)
         cacheDir?.let { req.addOption("--cache-dir", it.absolutePath) }
         req.addCommands(args)
         val watcher = launch { try { awaitCancellation() } finally { YoutubeDL.destroyProcessById(id) } }
@@ -495,10 +544,10 @@ object Engine {
             if (directError != null && platformFromUrl(url) == "Discord") throw SiphonException(friendly(directError.message, url, signedIn))
         }
         val first = readMetadata(url, cookies)
-        first.getOrNull()?.let { return parseMedia(it, url) }
+        first.getOrNull()?.let { return parseMedia(it, url).copy(engineJson = it) }
         val failure = first.exceptionOrNull()?.message ?: "Could not read this link."
         alternateUrl(url)?.let { alt ->
-            readMetadata(alt, cookies).getOrNull()?.let { return parseMedia(it, url).copy(sourceUrl = alt) }
+            readMetadata(alt, cookies).getOrNull()?.let { return parseMedia(it, url).copy(sourceUrl = alt, engineJson = it) }
         }
         if (!needsLogin(failure)) {
             val page = try { withContext(Dispatchers.IO) { pageScan(url) } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
@@ -521,11 +570,18 @@ object Engine {
 
     fun outputLabel(o: DownloadOptions): String = if (o.info?.direct == true && savesDirectly(o)) "Original file" else FORMAT_SHORT[o.format]
 
-    fun arguments(o: DownloadOptions, folder: File): List<String> {
+    /** Posts with several videos were only read in part, and some sites list subtitles only when asked, so those are read again. */
+    fun canReuse(o: DownloadOptions): Boolean {
+        val i = o.info ?: return false
+        return !i.direct && !i.engineJson.isNullOrEmpty() && i.count == 1 && !o.subtitles && !i.engineJson.contains("\"_type\": \"playlist\"")
+    }
+
+    /** [infoFile]: link information saved by [inspect]; the engine then skips reading the page again. */
+    fun arguments(o: DownloadOptions, folder: File, infoFile: File? = null): List<String> {
         val a = mutableListOf(
             "--ignore-config", "--no-playlist", "--playlist-items", "1:30", "--no-overwrites", "--continue", "--newline", "--progress", "--no-colors", "--no-quiet", "--no-simulate",
             "--encoding", "utf-8", "--windows-filenames", "--trim-filenames", "160", "--socket-timeout", "30", "--retries", "5", "--fragment-retries", "5", "--extractor-retries", "2",
-            "--concurrent-fragments", "4", "--progress-delta", "0.4", "--no-mtime",
+            "--concurrent-fragments", "8", "--progress-delta", "0.4", "--no-mtime",
             "--paths", folder.absolutePath,
             "--output", if (isAudio(o.format)) "%(title).90B [%(id)s].%(ext)s" else "%(title).85B [%(id)s] [%(resolution)s].%(ext)s",
             "--print", "before_dl:CH_TITLE %(title)j", "--print", "after_move:CH_FILE %(filepath)j",
@@ -556,7 +612,7 @@ object Engine {
         }
         if (o.subtitles) a += listOf("--write-subs", "--write-auto-subs", "--sub-langs", "en.*", "--convert-subs", "srt")
         if (o.thumbnail) a += listOf("--write-thumbnail", "--convert-thumbnails", "jpg")
-        a += "--"
+        if (infoFile != null) a += listOf("--load-info-json", infoFile.absolutePath) else a += "--"
         return a
     }
 
@@ -597,11 +653,13 @@ object Engine {
         }
         val source = o.info?.let { if (it.direct) it.directUrl else it.sourceUrl } ?: url
         val reported = mutableListOf<String>()
+        val onLine = { line: String -> if (line.startsWith("CH_FILE ")) reported += jsonString(line.substring(8)); output(parse(line)) }
         try {
-            run(arguments(o, folder), source) { line ->
-                if (line.startsWith("CH_FILE ")) reported += jsonString(line.substring(8))
-                output(parse(line))
-            }
+            val saved = if (canReuse(o)) try { File(cacheDir ?: folder.parentFile, "${folder.name}.info.json").apply { parentFile?.mkdirs(); writeText(o.info!!.engineJson!!) } } catch (_: Exception) { null } else null
+            var done = false
+            if (saved != null) try { run(arguments(o, folder, saved), null, onLine); done = reported.any { File(it).exists() } }
+                catch (e: CancellationException) { throw e } catch (_: Exception) { done = reported.any { File(it).exists() } } finally { saved.delete() }
+            if (!done) run(arguments(o, folder), source, onLine)
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) {
             if (reported.none { File(it).exists() }) throw SiphonException(friendly(errorText(e), url, o.cookies != null))
