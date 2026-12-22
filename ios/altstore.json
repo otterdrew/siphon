@@ -1,0 +1,35 @@
+{
+  "name": "Siphon",
+  "subtitle": "Download video and audio from almost any link",
+  "iconURL": "https://raw.githubusercontent.com/otterdrew/siphon/main/ios/Siphon/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+  "website": "https://github.com/otterdrew/siphon",
+  "tintColor": "#8B7CFF",
+  "apps": [
+    {
+      "name": "Siphon",
+      "bundleIdentifier": "app.siphon.ios",
+      "developerName": "otterdrew",
+      "subtitle": "Grab anything.",
+      "localizedDescription": "Paste a link from YouTube, TikTok, X, Instagram, SoundCloud and 1,800+ other sites. Siphon saves the video, song or picture to Photos and Files. Free and open source.",
+      "iconURL": "https://raw.githubusercontent.com/otterdrew/siphon/main/ios/Siphon/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "tintColor": "#8B7CFF",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.1.0",
+          "buildVersion": "1",
+          "date": "2026-12-22",
+          "localizedDescription": "The first iPhone version.",
+          "downloadURL": "https://github.com/otterdrew/siphon/releases/download/v1.1.0/Siphon-iPhone.ipa",
+          "size": 0,
+          "minOSVersion": "16.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": { "NSPhotoLibraryAddUsageDescription": "Siphon saves the videos and pictures you download to Photos." }
+      }
+    }
+  ],
+  "news": []
+}

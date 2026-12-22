@@ -1,11 +1,12 @@
 # Siphon
 
 Download video and audio from almost any link: YouTube, TikTok, X, Instagram, SoundCloud,
-Discord and 1,800+ other sites. Paste a link and it starts by itself. For Windows and Android.
+Discord and 1,800+ other sites. Paste a link and it starts by itself. For Windows, Android and iPhone.
 
 **Download:** grab the latest build from [Releases](https://github.com/otterdrew/siphon/releases).
 Windows: unzip and open **Siphon.exe** (keep the `bin` folder beside it).
 Android: install `Siphon-Android.apk` (see [android/README.md](android/README.md)).
+iPhone: install it with AltStore, SideStore or Sideloadly (see [ios/README.md](ios/README.md)).
 
 Paste a link (or drag it onto the window, or press Ctrl+V anywhere). It starts
 after a short pause. On **Auto**, audio becomes MP3, video becomes MP4, and
@@ -13,6 +14,7 @@ images or files are saved exactly as they are. Downloads go to
 `Downloads\Siphon Downloads`.
 
 ## Formats
+This is the Windows app; the phone apps have fewer formats, because they never re-encode video.
 Pick a format from the chip next to **Paste**. Settings → *Encoding quality*
 has the options for each one.
 
