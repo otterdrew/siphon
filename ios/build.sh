@@ -4,11 +4,11 @@
 #   ./build.sh simulator   an app for the iOS Simulator, used by test.sh
 set -euo pipefail
 cd "$(dirname "$0")"; ./fetch.sh; xcodegen generate -q
-common=(-project Siphon.xcodeproj -scheme Siphon -derivedDataPath build/derived ARCHS=arm64)
+common=(-project Siphon.xcodeproj -scheme Siphon -derivedDataPath build/derived)
 case "${1:-ipa}" in
-  simulator) xcodebuild "${common[@]}" -configuration Debug -destination 'generic/platform=iOS Simulator' build ;;
+  simulator) xcodebuild "${common[@]}" -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" build ;;
   ipa)
-    xcodebuild "${common[@]}" -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+    xcodebuild "${common[@]}" -configuration Release -destination 'generic/platform=iOS' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
     rm -rf build/Payload build/Siphon-iPhone.ipa; mkdir build/Payload
     cp -R build/derived/Build/Products/Release-iphoneos/Siphon.app build/Payload/
     app=build/Payload/Siphon.app
