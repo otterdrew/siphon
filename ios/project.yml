@@ -44,7 +44,7 @@ targets:
         CFBundleDisplayName: Siphon
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: { UIColorName: "" }
+        UILaunchScreen: { UIColorName: Launch }
         UIUserInterfaceStyle: Dark
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true

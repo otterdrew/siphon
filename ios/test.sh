@@ -20,10 +20,16 @@ xcrun simctl launch --stdout="$PWD/build/report/stdout.txt" --stderr="$PWD/build
 for i in $(seq 1 150); do sleep 2; [ "$i" = 4 ] && shot start; [ $((i % 10)) = 0 ] && shot working; [ -f "$data/Documents/test.json" ] && break; done
 sleep 1; shot finished
 cp "$data/Documents/test.json" build/report/ 2>/dev/null || { echo "The app never finished its test"; find ~/Library/Logs/DiagnosticReports -name "Siphon*" -exec cp {} build/report/ \; ; exit 1; }
-unset SIMCTL_CHILD_SIPHON_PLAYER SIMCTL_CHILD_SIPHON_TEST; echo https://youtu.be/x | xcrun simctl pbcopy "$phone"
-for tab in 1 2; do xcrun simctl terminate "$phone" $id || true; SIMCTL_CHILD_SIPHON_TAB=$tab xcrun simctl launch "$phone" $id >/dev/null; sleep 14; shot "tab$tab"; done
-xcrun simctl terminate "$phone" $id || true; SIMCTL_CHILD_SIPHON_NEW=1 xcrun simctl launch "$phone" $id >/dev/null; sleep 14; shot update
-xcrun simctl terminate "$phone" $id || true; sleep 1; shot home
+unset SIMCTL_CHILD_SIPHON_PLAYER SIMCTL_CHILD_SIPHON_TEST
+# The rest is only screenshots, so a slow simulator can't fail the build here.
+try() { perl -e 'alarm shift; exec @ARGV' 60 "$@" >/dev/null 2>&1 || true; }
+# Opens the app with one setting and waits until it has drawn something (an empty screen is a much smaller picture).
+show() {
+  try xcrun simctl terminate "$phone" $id; try env "SIMCTL_CHILD_$1" xcrun simctl launch "$phone" $id
+  for i in $(seq 1 12); do sleep 5; try xcrun simctl io "$phone" screenshot --type=jpeg "build/report/$2.jpg"
+    [ "$(wc -c < "build/report/$2.jpg" 2>/dev/null || echo 0)" -gt 90000 ] && break; done
+}
+show SIPHON_TAB=1 library; show SIPHON_TAB=2 settings; show SIPHON_NEW=1 update
 python3 - <<'PY'
 import json,sys
 r=json.load(open('build/report/test.json')); bad=[]

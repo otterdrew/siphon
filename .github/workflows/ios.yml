@@ -23,9 +23,12 @@ jobs:
           curl -fsSL --retry 3 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
           echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c -
           unzip -q xcodegen.zip && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      # Every change is tested when it is pushed; a release only needs the file.
       - name: Build for the simulator
+        if: github.event_name != 'release'
         run: set -o pipefail; ios/build.sh simulator 2>&1 | tee ios/build/report/simulator.log | grep -E "error:|BUILD|Checksum" || (tail -40 ios/build/report/simulator.log; exit 1)
       - name: Test with real downloads
+        if: github.event_name != 'release'
         run: ios/test.sh 2>&1 | tee ios/build/report/test.log
         shell: bash -eo pipefail {0}
         env:
