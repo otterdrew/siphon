@@ -91,7 +91,7 @@ struct DownloadView: View {
                     .onChange(of: text) { value in if value.contains("\n") { text = value.replacingOccurrences(of: "\n", with: " "); go() } }
                 HStack(spacing: 8) {
                     PasteButton(payloadType: String.self) { strings in Task { @MainActor in model.add(strings.joined(separator: " ")) } }
-                        .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).tint(Color.violet.opacity(0.55))
+                        .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).tint(Color(red: 0.37, green: 0.31, blue: 0.82))
                     Menu {
                         Picker("Save as", selection: $model.want) { ForEach(Want.allCases) { Label($0.name, systemImage: $0.icon).tag($0) } }
                     } label: { HStack(spacing: 6) { Text(model.want.short); Image(systemName: "chevron.down").font(.caption2) }.modifier(Chip()) }

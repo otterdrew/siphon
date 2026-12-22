@@ -7,6 +7,7 @@ import Foundation
 enum SelfTest {
     static func run(_ model: AppModel) async {
         let environment = ProcessInfo.processInfo.environment
+        if environment["SIPHON_NEW"] != nil { model.release = Release(version: "9.9.9", page: URL(string: "https://github.com/otterdrew/siphon/releases/latest")!) }
         guard let list = environment["SIPHON_TEST"] else { return }
         var report: [String: Any] = ["app": AppModel.version]
         let began = Date()
@@ -14,11 +15,10 @@ enum SelfTest {
         report["engine"] = model.engine; report["startSeconds"] = Date().timeIntervalSince(began)
         report["versions"] = AppModel.isNewer("1.10.0", than: "1.9.2") && !AppModel.isNewer("1.1.0", than: "1.1.0") && !AppModel.isNewer("1.0.9", than: "1.1.0")
         report["links"] = Links.find(in: "look https://youtu.be/x?a=1 and tiktok.com/@a/video/1!").joined(separator: " ")
-        if environment["SIPHON_NEW"] != nil { model.release = Release(version: "9.9.9", page: URL(string: "https://github.com/otterdrew/siphon/releases/latest")!) }
 
         // YouTube's own player script, solved with JavaScriptCore on the engine's thread. Checked by the script that started this test.
         if let player = environment["SIPHON_PLAYER"] {
-            do { let a = try await Engine.shared.call("solve", ["player": player, "challenges": ["rYKKd90cGmViBQaX"]]); report["solve"] = a["results"] ?? ""; report["solveSeconds"] = a["seconds"] ?? 0 } catch { report["solve"] = error.localizedDescription }
+            do { let a = try await Engine.shared.call("solve", ["player": player, "challenges": ["rYKKd90cGmViBQaX"]]); report["solve"] = a["results"] ?? ""; report["solveSeconds"] = a["seconds"] ?? 0; report["solveAgainSeconds"] = try await Engine.shared.call("solve", ["player": player, "challenges": ["rYKKd90cGmViBQaX"]])["seconds"] ?? 0 } catch { report["solve"] = error.localizedDescription }
         }
         var results: [[String: Any]] = []
         for entry in list.split(separator: " ").map(String.init) {

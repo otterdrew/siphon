@@ -71,6 +71,9 @@ def _register_javascript():
     class AppleJCP(EJSBaseJCP, BuiltinIEContentProvider):
         PROVIDER_NAME = 'javascriptcore'
         JS_RUNTIME_NAME = 'javascriptcore'
+        # Apps on iPhone get JavaScript without the fast compiler. Preparing YouTube's player is most of the work, so the
+        # prepared copy is kept until YouTube changes its player (see _tidy).
+        _ENABLE_PREPROCESSED_PLAYER_CACHE = True
 
         def is_available(self, /):
             return self._available
@@ -87,6 +90,7 @@ def _register_javascript():
 def _setup(a):
     SETTINGS.update(support=a['support'], cache=a['cache'], bundled=a['bundled'])
     os.makedirs(SETTINGS['cache'], exist_ok=True)
+    _tidy()
     marker = os.path.join(SETTINGS['support'], 'engine.json')
     try:
         with open(marker, encoding='utf-8') as f:
@@ -104,6 +108,17 @@ def _setup(a):
         except OSError:
             pass
     return {'version': _load(SETTINGS['bundled']), 'updated': False}
+
+
+def _tidy():
+    """Keeps only the newest prepared YouTube players; each is a few MB."""
+    folder = os.path.join(SETTINGS['cache'], 'challenge-solver')
+    try:
+        files = sorted((os.path.join(folder, n) for n in os.listdir(folder)), key=os.path.getmtime, reverse=True)
+        for old in files[3:]:
+            os.remove(old)
+    except OSError:
+        pass
 
 
 def _numbers(version):
@@ -577,7 +592,7 @@ def update(arg):
 def _solve(a):
     """Self-check: solves the puzzle of a known YouTube player. Used by the automatic test (../test.sh)."""
     from yt_dlp.extractor.youtube.jsc.provider import JsChallengeRequest, JsChallengeType, NChallengeInput
-    with yt_dlp.YoutubeDL({'quiet': True, 'js_runtimes': {}, 'cachedir': False}) as ydl:
+    with yt_dlp.YoutubeDL({'quiet': True, 'js_runtimes': {}, 'cachedir': SETTINGS['cache']}) as ydl:
         ie = ydl.get_info_extractor('Youtube')
         ie.initialize()
         ie._get_player = lambda video_id, url: ydl.urlopen(url).read().decode()

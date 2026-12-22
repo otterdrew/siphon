@@ -84,7 +84,7 @@ final class AppModel: ObservableObject {
         guard !links.isEmpty else { note = "That doesn't look like a link. Copy the link of a video, song or picture and paste it here."; return }
         note = ""
         let busy = Set(items.filter { $0.state.isBusy }.map(\.url))
-        for link in links where !busy.contains(link) { items.insert(Item(url: link, title: link, site: Links.site(link)), at: 0) }
+        for link in links where !busy.contains(link) { items.insert(Item(url: link, title: Links.short(link), site: Links.site(link)), at: 0) }
         run()
     }
 
@@ -274,6 +274,8 @@ enum Links {
         ("SoundCloud", ["soundcloud.com"]), ("Reddit", ["reddit.com", "redd.it"]), ("Facebook", ["facebook.com", "fb.watch"]), ("Threads", ["threads.net", "threads.com"]), ("Twitch", ["twitch.tv"]),
         ("Vimeo", ["vimeo.com"]), ("Pinterest", ["pinterest.com", "pin.it"]), ("Discord", ["discordapp.com", "discordapp.net", "discord.com"]), ("Bandcamp", ["bandcamp.com"]), ("Dailymotion", ["dailymotion.com"]),
         ("Tumblr", ["tumblr.com"]), ("Bilibili", ["bilibili.com", "b23.tv"]), ("Bluesky", ["bsky.app"]), ("Internet Archive", ["archive.org"])]
+
+    static func short(_ link: String) -> String { link.replacingOccurrences(of: "^https?://(www\\.)?", with: "", options: .regularExpression) }
 
     static func site(_ link: String) -> String {
         let host = URL(string: link)?.host?.lowercased() ?? ""

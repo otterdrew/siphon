@@ -20,9 +20,9 @@ xcrun simctl launch --stdout="$PWD/build/report/stdout.txt" --stderr="$PWD/build
 for i in $(seq 1 150); do sleep 2; [ "$i" = 4 ] && shot start; [ $((i % 10)) = 0 ] && shot working; [ -f "$data/Documents/test.json" ] && break; done
 sleep 1; shot finished
 cp "$data/Documents/test.json" build/report/ 2>/dev/null || { echo "The app never finished its test"; find ~/Library/Logs/DiagnosticReports -name "Siphon*" -exec cp {} build/report/ \; ; exit 1; }
-unset SIMCTL_CHILD_SIPHON_PLAYER; export SIMCTL_CHILD_SIPHON_TEST=""
-for tab in 1 2; do xcrun simctl terminate "$phone" $id || true; SIMCTL_CHILD_SIPHON_TAB=$tab xcrun simctl launch "$phone" $id >/dev/null; sleep 4; shot "tab$tab"; done
-xcrun simctl terminate "$phone" $id || true; SIMCTL_CHILD_SIPHON_NEW=1 xcrun simctl launch "$phone" $id >/dev/null; sleep 4; shot update
+unset SIMCTL_CHILD_SIPHON_PLAYER SIMCTL_CHILD_SIPHON_TEST; echo https://youtu.be/x | xcrun simctl pbcopy "$phone"
+for tab in 1 2; do xcrun simctl terminate "$phone" $id || true; SIMCTL_CHILD_SIPHON_TAB=$tab xcrun simctl launch "$phone" $id >/dev/null; sleep 14; shot "tab$tab"; done
+xcrun simctl terminate "$phone" $id || true; SIMCTL_CHILD_SIPHON_NEW=1 xcrun simctl launch "$phone" $id >/dev/null; sleep 14; shot update
 xcrun simctl terminate "$phone" $id || true; sleep 1; shot home
 python3 - <<'PY'
 import json,sys
@@ -36,6 +36,6 @@ for t in r['results']:
     ok=t['state']=='saved' and t['files'] and all('playable true' in f or f.split(' | ')[0].endswith(('.jpg','.png')) for f in t['files'])
     print('OK  ' if ok else 'FAIL',t['want'],t['url'],'%.1fs'%t['seconds'],t['detail'],*t['files'],sep=' | ')
     if not ok and 'youtube' not in t['url']: bad.append(t['url'])
-print('engine',r['engine'],'start %.1fs'%r['startSeconds'],'solve',r.get('solveSeconds'))
+print('engine',r['engine'],'start %.1fs'%r['startSeconds'],'solve',r.get('solveSeconds'),'again',r.get('solveAgainSeconds'))
 sys.exit('FAILED: '+'; '.join(bad) if bad else 0)
 PY
