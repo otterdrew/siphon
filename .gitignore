@@ -19,3 +19,9 @@ selftest.json
 
 # Bundled tools (too big for git; ship them in a GitHub Release)
 bin/
+
+# iPhone build output
+ios/build/
+ios/Siphon.xcodeproj/
+ios/Siphon/Info.plist
+__pycache__/

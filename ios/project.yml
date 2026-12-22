@@ -1,0 +1,70 @@
+# XcodeGen turns this into Siphon.xcodeproj (see build.sh).
+name: Siphon
+options:
+  bundleIdPrefix: app.siphon
+  deploymentTarget: { iOS: "16.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+    CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER: "NO"
+targets:
+  Siphon:
+    type: application
+    platform: iOS
+    sources:
+      - path: Siphon
+      - path: engine
+        type: folder
+        buildPhase: resources
+      - path: build/app_packages
+        type: folder
+        buildPhase: resources
+        optional: true
+    dependencies:
+      - framework: build/Python.xcframework
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.siphon.ios
+        PRODUCT_NAME: Siphon
+        SWIFT_OBJC_BRIDGING_HEADER: Siphon/SiphonPython.h
+        FRAMEWORK_SEARCH_PATHS: $(PROJECT_DIR)/build
+        HEADER_SEARCH_PATHS: '"$(BUILT_PRODUCTS_DIR)/Python.framework/Headers"'
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: Siphon/Info.plist
+      properties:
+        CFBundleDisplayName: Siphon
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: { UIColorName: "" }
+        UIUserInterfaceStyle: Dark
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSPhotoLibraryAddUsageDescription: Siphon saves the videos and pictures you download to Photos.
+        NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes: [{ CFBundleURLName: app.siphon.ios, CFBundleURLSchemes: [siphon] }]
+    postBuildScripts:
+      - name: Install Python
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          # Without a signing identity (the public, unsigned build) the parts still need an ad-hoc signature.
+          export EXPANDED_CODE_SIGN_IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:--}"
+          source "$PROJECT_DIR/build/Python.xcframework/build/utils.sh"
+          install_stdlib build/Python.xcframework
+          LIB=$(echo "$CODESIGNING_FOLDER_PATH"/python/lib/python3.*)
+          # Parts of Python the app never uses.
+          for unused in test idlelib tkinter turtledemo ensurepip lib2to3 pydoc_data unittest venv curses; do rm -rf "${LIB:?}/$unused"; done
+          find "$LIB/lib-dynload" \( -name "_test*" -o -name "_xxtest*" -o -name "_ctypes_test*" -o -name "xx*" \) -delete
+          process_dylibs build/Python.xcframework "python/lib/$(basename "$LIB")/lib-dynload"

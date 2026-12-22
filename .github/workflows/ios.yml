@@ -1,0 +1,48 @@
+name: iPhone app
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: mkdir -p ios/build/report && (command -v xcodegen || brew install xcodegen)
+      - name: Build for the simulator
+        run: set -o pipefail; ios/build.sh simulator 2>&1 | tee ios/build/report/simulator.log | grep -E "error:|BUILD|Checksum" || (tail -40 ios/build/report/simulator.log; exit 1)
+      - name: Test with real downloads
+        run: ios/test.sh 2>&1 | tee ios/build/report/test.log
+        shell: bash -eo pipefail {0}
+        env:
+          SIPHON_LINKS: >-
+            video|https://download.samplelib.com/mp4/sample-5s.mp4
+            video|https://storage.googleapis.com/shaka-demo-assets/angel-one/dash.mpd
+            audio|https://download.samplelib.com/mp4/sample-5s.mp4
+            wav|https://soundcloud.com/forss/flickermood
+            auto|https://upload.wikimedia.org/wikipedia/commons/c/c5/Big_buck_bunny_poster_big.jpg
+            auto|https://www.youtube.com/watch?v=aqz-KE-bpKQ
+      - name: Build the iPhone file
+        run: ios/build.sh ipa 2>&1 | tee ios/build/report/ipa.log | grep -E "error:|BUILD|ipa|Missing|not " || (tail -40 ios/build/report/ipa.log; exit 1)
+        shell: bash -eo pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Siphon-iPhone, path: "ios/build/Siphon-iPhone.ipa\nios/build/report" }
+      - name: Attach it to the release
+        if: github.event_name == 'release'
+        run: gh release upload "${{ github.event.release.tag_name }}" ios/build/Siphon-iPhone.ipa --clobber
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: Share the test report
+        if: always() && github.event_name != 'release'
+        run: |
+          cd ios/build/report && git init -q -b ios-report && git add -A
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Test report for ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-report
