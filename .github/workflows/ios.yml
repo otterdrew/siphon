@@ -1,7 +1,7 @@
 name: iPhone app
 on:
   push:
-    branches: [main, ios-build]
+    branches: [main]
     paths: ['ios/**', '.github/workflows/ios.yml']
   release:
     types: [published]
@@ -49,9 +49,3 @@ jobs:
         if: github.event_name == 'release'
         run: gh release upload "${{ github.event.release.tag_name }}" ios/build/Siphon-iPhone.ipa --clobber
         env: { GH_TOKEN: "${{ github.token }}" }
-      - name: Share the test report
-        if: always() && github.event_name != 'release'
-        run: |
-          cd ios/build/report && git init -q -b ios-report && git add -A
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Test report for ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-report
